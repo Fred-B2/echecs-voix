@@ -1,4 +1,4 @@
-// Chorégraphie des prises. Pion : épée ; cavalier : sabot ; fou : arbalète ; tour : canon ; dame : éventail ; roi : masse.
+// Chorégraphie des prises. Pion : épée ; cavalier : sabot ; fou : arbalète, ou sa crosse de près ; tour : canon ; dame : éventail, lancé ou en main ; roi : masse.
 import { Group, Mesh, Object3D, Vector3 } from '../vendor/three.js';
 import { ease } from './clock.js';
 import {
@@ -33,7 +33,9 @@ export async function fight(stage, attacker, victim) {
     facing: turn(a.rotation.y, Math.atan2(dir.x, dir.z)),
     victimHeight: HEIGHT[victim.type],
   };
-  await ATTACKS[attacker.type](duel);
+  const near = start.distanceTo(target) < 1.5; // case voisine, diagonale comprise
+  const attack = (near && CLOSE_ATTACKS[attacker.type]) || ATTACKS[attacker.type];
+  await attack(duel);
 }
 
 // ---------- Gestes communs ----------
@@ -51,28 +53,35 @@ function flinch({ stage, v, target, dir }) {
   stage.clock.tween(0.3, (k) => { v.rotation.x = -0.14 * k; v.position.copy(target).addScaledVector(dir, 0.05 * k); }, ease.out);
 }
 
-/**
- * Remplace la cible par ses morceaux : bref ralenti sur l'entaille, puis tout éclate.
- * push : force transmise vers l'arrière ; follow : fin du geste de l'attaquant, jouée pendant le ralenti ;
- * clean : coupe nette en deux, la moitié du haut glisse et tombe.
- */
-async function breakVictim({ stage, victim, v, target, dir, side, victimHeight }, { cut, crush = false, push = 1, count = crush ? 24 : 18, clean = false, follow = () => {} }) {
-  const { clock, fx, sound } = stage;
-  const local = (vec) => vec.clone().applyQuaternion(v.quaternion.clone().invert());
-  const normal = side.clone().multiplyScalar(Math.sqrt(1 - cut ** 2) * 0.95).addScaledVector(UP, cut + 0.12).normalize();
-  const cuts = [{ normal: local(normal), point: new Vector3(0, victimHeight * 0.55, 0) }];
+/** Remplace la cible par ses morceaux, encore en place. cuts : plans { normal, point } orientés comme la scène, point en repère de la cible. */
+function cutUp({ stage, victim, v }, cuts, count) {
+  const back = v.quaternion.clone().invert();
+  const planes = cuts.map(({ normal, point }) => ({ normal: normal.clone().applyQuaternion(back), point }));
   const materials = [...victim.materials, stage.insideMaterial(victim.color)];
-  const shards = shatter(pieceGeometry(victim.type), cuts, clean ? 2 : count).map((part) => {
+  const shards = shatter(pieceGeometry(victim.type), planes, count).map((part) => {
     part.geometry.scale(v.scale.x, v.scale.y, v.scale.z); // la cible peut être déjà écrasée par le coup
     part.center.multiply(v.scale);
     const mesh = new Mesh(part.geometry, materials);
     mesh.castShadow = true;
     mesh.quaternion.copy(v.quaternion);
     mesh.position.copy(part.center).applyQuaternion(v.quaternion).add(v.position);
-    return { shard: fx.addShard(mesh, part.extent), upper: part.upper, home: mesh.position.clone() };
+    return { shard: stage.fx.addShard(mesh, part.extent), upper: part.upper, home: mesh.position.clone() };
   });
   stage.removePiece(victim);
   stage.embers();
+  return shards;
+}
+
+/**
+ * Brise la cible : bref ralenti sur l'entaille, puis tout éclate.
+ * push : force transmise vers l'arrière ; follow : fin du geste de l'attaquant, jouée pendant le ralenti ;
+ * clean : coupe nette en deux, la moitié du haut glisse et tombe.
+ */
+async function breakVictim(duel, { cut, crush = false, push = 1, count = crush ? 24 : 18, clean = false, follow = () => {} }) {
+  const { stage, victim, target, dir, side, victimHeight } = duel;
+  const { clock, fx, sound } = stage;
+  const normal = side.clone().multiplyScalar(Math.sqrt(1 - cut ** 2) * 0.95).addScaledVector(UP, cut + 0.12).normalize();
+  const shards = cutUp(duel, [{ normal, point: new Vector3(0, victimHeight * 0.55, 0) }], clean ? 2 : count);
 
   const slide = new Vector3().crossVectors(normal, dir).normalize();
   if (slide.y > 0) slide.negate();
@@ -453,6 +462,108 @@ async function crossbowAttack(duel) {
   camera.release();
 }
 
+// ---------- Fou, de près : trop près pour tirer, il cogne avec la crosse ----------
+
+async function stockAttack(duel) {
+  const { stage, attacker, victim, a, v, start, target, dir, side, victimHeight } = duel;
+  const { clock, fx, sound } = stage;
+  const stand = target.clone().addScaledVector(dir, -0.98);
+  const camera = stage.combatCamera(target, dir, victimHeight, [attacker, victim]);
+  const hand = side.dot(camera.position) > 0 ? 1 : -1;
+
+  // Tenue par l'avant : la crosse suit le +y du pivot. Tangage -90° = en joue, 0 = crosse en l'air, +90° = crosse devant.
+  const rig = new Group();
+  rig.rotation.order = 'YXZ';
+  const bow = makeCrossbow();
+  const bolt = makeBolt();
+  bolt.position.set(0, 0.05, 0.04);
+  bow.add(bolt);
+  bow.userData.draw(1);
+  bow.scale.setScalar(1.2);
+  bow.rotation.x = Math.PI / 2;
+  bow.position.y = 0.12;
+  rig.add(bow);
+  rig.userData = { base: 0.1, tip: 0.6 };
+  rig.scale.setScalar(0.001);
+  a.add(rig);
+  const pose = ([y, z, pitch, yaw]) => { rig.position.set(hand * 0.28, y, z); rig.rotation.set(pitch, hand * yaw, 0); };
+  const move = (from, to) => (k) => pose(from.map((x, i) => lerp(x, to[i], k)));
+  const robe = [0.45, 0.05, -1.0, 0];
+  const aiming = [0.78, 0.12, -Math.PI / 2, -0.25];
+
+  faceOff(duel);
+  sound.draw();
+  clock.tween(0.45, (k) => { a.position.lerpVectors(start, stand, k); });
+  await clock.tween(0.45, (k) => { move(robe, aiming)(k); rig.scale.setScalar(visible(Math.min(1, k * 1.7))); });
+  flinch(duel);
+
+  // En joue… mais le carreau touche presque la cible. Il penche la tête, réfléchit.
+  await clock.wait(0.35);
+  await clock.tween(0.3, (k) => { a.rotation.z = hand * 0.13 * Math.sin(k * Math.PI); }, ease.linear);
+  a.rotation.z = 0;
+
+  // Il retourne l'arbalète ; le carreau tombe.
+  stage.scene.updateMatrixWorld();
+  fx.held.attach(bolt);
+  const dropped = fx.addShard(bolt, 0.12);
+  dropped.v.copy(side).multiplyScalar(hand * 0.7).setY(1.3);
+  dropped.w.set(5, 2, 4);
+  dropped.free = true;
+  bow.userData.draw(0);
+  sound.cock();
+  const wide = [0.74, 0.12, 0.7, 1.15];
+  await clock.tween(0.36, (k) => { move(aiming, wide)(k); a.rotation.y = duel.facing + hand * 0.35 * k; });
+
+  /** Un coup : la crosse part de from, touche en hit et finit en to ; la cible bascule du côté opposé. */
+  const lean = v.rotation.x;
+  let tilt = 0;
+  const blow = async (from, hit, to, swayTo, twist) => {
+    const [y0, y1] = twist;
+    sound.swing(false);
+    fx.follow(rig, [0.4, 0.28, 0.14]);
+    await clock.tween(0.12, (k) => { move(from, hit)(k); a.rotation.y = duel.facing + hand * lerp(y0, y1, k); a.rotation.x = 0.1 * k; }, ease.in);
+    const spot = target.clone().addScaledVector(dir, -0.2).setY(victimHeight * 0.62);
+    sound.thud();
+    fx.spark(spot, side.clone().multiplyScalar(hand * Math.sign(swayTo)), victim.color === 'w' ? 0xffe2b0 : 0xff9a6a, 20, 2.6);
+    stage.shake(0.05);
+    const first = tilt;
+    tilt = swayTo;
+    clock.tween(0.2, (k) => { v.rotation.z = hand * lerp(first, tilt, k); v.rotation.x = lerp(v.rotation.x, lean - 0.06, k); }, ease.out);
+    await clock.tween(0.14, move(hit, to), ease.out);
+    fx.follow(null);
+    await clock.wait(0.07);
+  };
+  const left = [0.7, 0.14, 1.25, -1.15];
+  await blow(wide, [0.72, 0.2, 1.4, -0.2], left, -0.24, [0.35, -0.1]);
+  await blow(left, [0.72, 0.2, 1.4, -0.35], [0.74, 0.14, 1.1, 0.7], 0.22, [-0.1, 0.1]);
+
+  // Le dernier, par-dessus la tête.
+  const high = [1.08, 0.08, -0.75, -0.1];
+  await clock.tween(0.3, (k) => { move([0.74, 0.14, 1.1, 0.7], high)(k); a.rotation.y = duel.facing + hand * 0.1 * (1 - k); a.rotation.x = lerp(0.1, -0.18, k); });
+  await clock.wait(0.1);
+  sound.swing(true);
+  fx.follow(rig, [0.5, 0.34, 0.16]);
+  const down = [Math.max(0.62, victimHeight * 0.75), 0.24, 1.3, -0.33];
+  await clock.tween(0.12, (k) => { move(high, down)(k); a.rotation.x = lerp(-0.18, 0.2, k); }, ease.in);
+  const impact = target.clone().addScaledVector(dir, -0.15).setY(victimHeight * 0.75);
+  sound.thud();
+  sound.hit(false);
+  fx.spark(impact, dir, 0xffb65c, 40, 3.4);
+  stage.flash(impact);
+  stage.shake(0.1);
+  await breakVictim(duel, {
+    cut: 0.4, crush: true, push: 1.2,
+    follow: () => clock.tween(0.12, move(down, [0.55, 0.26, 1.75, -0.33]), ease.out).then(() => fx.follow(null)),
+  });
+
+  await clock.wait(0.35);
+  const ending = [0.55, 0.26, 1.75, -0.33];
+  await clock.tween(0.38, (k) => { move(ending, robe)(k); a.rotation.x = 0.2 * (1 - k); rig.scale.setScalar(visible(1 - Math.max(0, k * 2 - 1))); });
+  a.remove(rig);
+  a.rotation.x = 0;
+  camera.release();
+}
+
 // ---------- Dame : elle déploie son éventail d'acier et le lance ----------
 
 async function fanAttack(duel) {
@@ -632,4 +743,109 @@ async function maceAttack(duel) {
   camera.release();
 }
 
+// ---------- Dame, de près : trois coupes, l'éventail se referme, la cible se défait ----------
+
+async function sliceAttack(duel) {
+  const { stage, attacker, victim, a, start, target, dir, side, facing, victimHeight } = duel;
+  const { clock, fx, sound } = stage;
+  const stand = target.clone().addScaledVector(dir, -0.98);
+  const camera = stage.combatCamera(target, dir, Math.max(victimHeight, 1.1), [attacker, victim]);
+  const hand = side.dot(camera.position) > 0 ? 1 : -1;
+
+  const plane = new Group(); // hauteur et inclinaison de la coupe
+  const arm = new Group();
+  arm.rotation.order = 'YXZ';
+  const glove = gauntlet();
+  glove.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  glove.position.set(0, -0.02, -0.02);
+  const fan = makeFan();
+  fan.userData.open(0);
+  arm.add(glove, fan);
+  arm.userData = { base: -0.1, tip: 0.5 };
+  arm.scale.setScalar(0.001);
+  plane.add(arm);
+  a.add(plane);
+
+  // [hauteur, inclinaison, x, z, tangage, lacet]
+  const pose = ([y, tilt, x, z, pitch, yaw]) => {
+    plane.position.y = y;
+    plane.rotation.z = hand * tilt;
+    arm.position.set(hand * x, 0, z);
+    arm.rotation.set(pitch, hand * yaw, 0);
+  };
+  const move = (from, to) => (k) => pose(from.map((x, i) => lerp(x, to[i], k)));
+  const front = [0.8, 0, 0.34, 0.3, 0, 0.95];
+  const flat = Math.PI / 2;
+  const cuts = [{ height: 0.76, tilt: 0.24 }, { height: 0.53, tilt: -0.26 }, { height: 0.3, tilt: 0.2 }];
+  // Coupes alternées : de la droite vers la gauche, puis retour.
+  const ends = cuts.map(({ height, tilt }, i) => {
+    const outer = [height * victimHeight, tilt, 0.4, 0.22, flat, 1.35];
+    const inner = [height * victimHeight, tilt, -0.3, 0.26, flat, -1.3];
+    return i % 2 ? [inner, outer] : [outer, inner];
+  });
+
+  faceOff(duel);
+  sound.draw();
+  clock.tween(0.42, (k) => { a.position.lerpVectors(start, stand, k); });
+  await clock.tween(0.42, (k) => { pose(front); arm.scale.setScalar(visible(Math.min(1, k * 1.6) * 1.15)); }, ease.out);
+  sound.fan();
+  await clock.tween(0.24, (k) => fan.userData.open(k), ease.back);
+  await clock.wait(0.22);
+  flinch(duel);
+
+  let last = front;
+  for (const [i, [from, to]] of ends.entries()) {
+    const way = i % 2 ? 1 : -1;
+    await clock.tween(i ? 0.1 : 0.26, move(last, from));
+    sound.swing(false);
+    fx.follow(arm, [0.42, 0.26, 0.2]);
+    const height = cuts[i].height * victimHeight;
+    clock.wait(0.07).then(() => {
+      sound.hit(false);
+      fx.spark(target.clone().addScaledVector(dir, -0.18).setY(height), side.clone().multiplyScalar(hand * way), 0xffe2a8, 16, 2.6);
+      stage.shake(0.03);
+    });
+    await clock.tween(0.14, (k) => { move(from, to)(k); a.rotation.y = facing + hand * way * 0.3 * Math.sin(k * Math.PI); }, ease.inOut);
+    fx.follow(null);
+    last = to;
+  }
+
+  // Elle se détourne déjà ; la cible tient encore debout.
+  const calm = [0.82, 0, 0.36, 0.24, 0, 0.5];
+  await clock.tween(0.42, (k) => { move(last, calm)(k); a.rotation.y = facing + hand * 0.85 * k; });
+  await clock.wait(0.16);
+  sound.fan();
+  await clock.tween(0.15, (k) => fan.userData.open(1 - k), ease.in);
+  sound.cock();
+
+  // L'éventail claque : les tranches glissent l'une après l'autre, en partant du haut.
+  const slices = cutUp(duel, cuts.map(({ height, tilt }) => ({
+    normal: UP.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(side, -Math.sin(hand * tilt)),
+    point: new Vector3(0, height * victimHeight, 0),
+  })), cuts.length + 1).sort((p, q) => q.home.y - p.home.y);
+  slices.forEach(({ shard, home }, i) => {
+    const bottom = i === slices.length - 1;
+    // Chaque tranche descend la pente de la coupe qui la porte.
+    const slope = side.clone().multiplyScalar(-hand * Math.sign(cuts[Math.min(i, cuts.length - 1)].tilt));
+    shard.radius = 0.1;
+    clock.wait(i * 0.13).then(() => clock.tween(0.24, (k) => {
+      if (!bottom) shard.mesh.position.copy(home).addScaledVector(slope, 0.17 * k).setY(home.y - 0.035 * k);
+    }, ease.in)).then(() => {
+      shard.v.copy(bottom ? dir : slope).multiplyScalar(bottom ? 0.4 : 1.25).setY(bottom ? 0.4 : -0.2);
+      shard.w.copy(new Vector3().crossVectors(UP, bottom ? dir : slope)).multiplyScalar(bottom ? 2.2 : 5);
+      shard.life += 0.5;
+      shard.free = true;
+      if (!bottom) clock.wait(0.2).then(() => sound.thud());
+    });
+  });
+  await clock.wait(1.05);
+  fx.smoke(target.clone().setY(0.1), UP, 6, 0.4);
+  await clock.tween(0.25, (k) => arm.scale.setScalar(visible((1 - k) * 1.15)));
+  a.remove(plane);
+  a.rotation.x = 0;
+  camera.release();
+}
+
 const ATTACKS = { p: swordAttack, n: hoofAttack, b: crossbowAttack, r: cannonAttack, q: fanAttack, k: maceAttack };
+/** Variantes quand la cible est sur une case voisine. */
+const CLOSE_ATTACKS = { b: stockAttack, q: sliceAttack };
