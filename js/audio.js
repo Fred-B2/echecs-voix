@@ -108,6 +108,19 @@ export class Sound {
     this.noise({ at: 0.02, dur: 0.22, gain: 0.25, from: 3200, to: 1200, q: 2 });
   }
 
+  /** Huile épaisse qui coule, puis grésille. */
+  pour(dur) {
+    if (!this.ready) return;
+    this.noise({ dur, gain: 0.4, type: 'lowpass', from: 700, to: 420, attack: 0.15 });
+    for (let at = 0; at < dur; at += 0.06 + Math.random() * 0.05) this.tone(180 + Math.random() * 160, { at, dur: 0.07, gain: 0.09, to: 420 });
+  }
+
+  sizzle(dur) {
+    if (!this.ready) return;
+    this.noise({ dur, gain: 0.3, type: 'highpass', from: 4200, to: 7000, attack: 0.1 });
+    for (let at = 0; at < dur * 0.9; at += 0.03 + Math.random() * 0.06) this.noise({ at, dur: 0.02, gain: 0.22, from: 2500 + Math.random() * 4000, q: 3 });
+  }
+
   /** Choc sourd, sans métal : sabot ou boulet. */
   thud() {
     if (!this.ready) return;

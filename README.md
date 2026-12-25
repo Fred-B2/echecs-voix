@@ -1,6 +1,6 @@
 # Échecs voix
 
-Jeu d'échecs en 3D, à deux en ligne, à la voix ou au doigt. À chaque prise, l'attaquant frappe et brise réellement la pièce adverse : épée du pion, coup de sabot du cavalier, arbalète du fou (coups de crosse si la cible est sur une case voisine), canon de la tour, éventail d'acier de la dame (gardé en main sur une case voisine), masse du roi.
+Jeu d'échecs en 3D, à deux en ligne, à la voix ou au doigt. À chaque prise, l'attaquant frappe et brise réellement la pièce adverse : épée du pion, coup de sabot du cavalier, arbalète du fou (coups de crosse si la cible est sur une case voisine), canon de la tour (huile bouillante versée des remparts sur une case voisine), éventail d'acier de la dame (gardé en main sur une case voisine), masse du roi.
 
 **Jouer : https://fred-b2.github.io/echecs-voix/**
 

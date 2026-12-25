@@ -1,7 +1,7 @@
 // Pièces classiques (style Staunton) modelées par le code, plus les armes des combats.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry,
-  Euler, ExtrudeGeometry, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Path, Quaternion, Shape,
+  Euler, ExtrudeGeometry, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Path, Quaternion, Shape, ShapeGeometry,
   SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, toCreasedNormals,
 } from '../vendor/three.js';
 
@@ -334,6 +334,47 @@ export function makeMace() {
   add(new SphereGeometry(0.04, 16, 12), feather, 0.85);
   for (const y of [0.1, -0.12]) { const hand = gauntlet(); hand.position.y = y + 0.04; hand.scale.setScalar(1.15); g.add(hand); }
   g.userData = { base: 0.4, tip: 0.85 };
+  return shadowed(g);
+}
+
+/** Huile bouillante : brune, épaisse et très brillante. */
+export const oil = new MeshStandardMaterial({ color: 0x5e4208, roughness: 0.07, metalness: 0.25, emissive: 0x4d3000, emissiveIntensity: 0.4 });
+
+/** Flaque aux bords irréguliers, à plat sur le plateau. */
+export function makePuddle() {
+  const s = new Shape();
+  for (let i = 0; i <= 60; i++) {
+    const a = (i / 60) * Math.PI * 2;
+    const r = 0.56 * (1 + 0.09 * Math.sin(3 * a + 0.6) + 0.06 * Math.sin(5 * a + 2) + 0.03 * Math.sin(9 * a));
+    if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const m = new Mesh(new ShapeGeometry(s).rotateX(-Math.PI / 2), oil);
+  m.receiveShadow = true;
+  return m;
+}
+
+/** Chaudron tenu par deux gantelets. L'origine est son bec, à l'avant : le basculer revient à verser. */
+export function makeCauldron() {
+  const g = new Group();
+  const R = 0.19;
+  const profile = [[0, -0.23], [0.1, -0.22], [0.175, -0.15], [0.2, -0.06], [R, 0], [0.205, 0.015], [0.2, 0.03], [0.172, 0.025], [0.17, -0.05], [0.14, -0.14], [0, -0.18]];
+  const add = (geometry, material, x, y, z) => {
+    const m = new Mesh(geometry, material);
+    m.position.set(x, y, z - R);
+    g.add(m);
+    return m;
+  };
+  add(new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 32), iron, 0, 0, 0);
+  add(new TorusGeometry(0.2, 0.014, 8, 32).rotateX(Math.PI / 2), gold, 0, 0.02, 0);
+  const surface = add(new CylinderGeometry(0.17, 0.17, 0.008, 28), oil, 0, -0.012, 0);
+  for (const x of [-1, 1]) {
+    add(new TorusGeometry(0.05, 0.012, 8, 18), gold, x * 0.225, -0.05, 0);
+    const hand = gauntlet();
+    hand.position.set(x * 0.25, -0.03, -R);
+    hand.scale.setScalar(1.2);
+    g.add(hand);
+  }
+  g.userData = { surface };
   return shadowed(g);
 }
 

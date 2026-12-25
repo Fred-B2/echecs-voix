@@ -1,9 +1,9 @@
-// Chorégraphie des prises. Pion : épée ; cavalier : sabot ; fou : arbalète, ou sa crosse de près ; tour : canon ; dame : éventail, lancé ou en main ; roi : masse.
-import { Group, Mesh, Object3D, Vector3 } from '../vendor/three.js';
+// Chorégraphie des prises. Pion : épée ; cavalier : sabot ; fou : arbalète, ou sa crosse de près ; tour : canon, ou huile bouillante de près ; dame : éventail, lancé ou en main ; roi : masse.
+import { Group, Mesh, Object3D, Plane, QuadraticBezierCurve3, TubeGeometry, Vector3 } from '../vendor/three.js';
 import { ease } from './clock.js';
 import {
-  CANNONBALL, HEIGHT, gauntlet, makeBolt, makeCannon, makeCannonball, makeCrossbow, makeFan, makeHatch, makeLeg, makeMace,
-  makeSword, pieceGeometry,
+  CANNONBALL, HEIGHT, gauntlet, makeBolt, makeCannon, makeCannonball, makeCauldron, makeCrossbow, makeFan, makeHatch, makeLeg, makeMace, makePuddle,
+  makeSword, oil, pieceGeometry,
 } from './pieces.js';
 import { shatter } from './shatter.js';
 
@@ -846,6 +846,114 @@ async function sliceAttack(duel) {
   camera.release();
 }
 
+// ---------- Tour, de près : elle verse de l'huile bouillante du haut de ses remparts ----------
+
+async function oilAttack(duel) {
+  const { stage, attacker, victim, a, v, start, target, dir, facing, victimHeight } = duel;
+  const { clock, fx, sound } = stage;
+  // Face à plus grand qu'elle, la tour s'étire pour dominer sa cible.
+  const stretch = Math.max(1, (victimHeight + 0.16) / HEIGHT.r);
+  const wall = HEIGHT.r * stretch;
+  const camera = stage.combatCamera(target, dir, wall + 0.75, [attacker, victim]);
+  const grow = (k) => { a.scale.set(1 - 0.06 * (stretch - 1) * k, lerp(1, stretch, k), 1 - 0.06 * (stretch - 1) * k); };
+
+  faceOff(duel);
+  sound.move();
+  await clock.tween(0.42, grow, ease.back);
+
+  // Le chaudron émerge entre les créneaux et s'avance au bord.
+  const pot = makeCauldron();
+  pot.rotation.order = 'YXZ';
+  pot.rotation.y = facing;
+  pot.scale.setScalar(0.001);
+  fx.held.add(pot);
+  const spot = (along, y) => start.clone().addScaledVector(dir, along).setY(y);
+  const inside = spot(0.19, wall - 0.12);
+  const above = spot(0.19, wall + 0.24);
+  const edge = spot(0.46, wall + 0.2);
+  sound.draw();
+  await clock.tween(0.36, (k) => { pot.scale.setScalar(visible(Math.min(1, 0.5 + k * 0.5))); pot.position.lerpVectors(inside, above, k); }, ease.back);
+  const steam = () => fx.smoke(pot.position.clone().addScaledVector(dir, -0.18), UP, 2, 0.8);
+  steam();
+  await clock.tween(0.36, (k) => { pot.position.lerpVectors(above, edge, k); a.rotation.x = 0.07 * k; });
+  steam();
+
+  // La cible lève les yeux : trop tard.
+  flinch(duel);
+  await clock.wait(0.18);
+  await clock.tween(0.32, (k) => { pot.rotation.x = 1.15 * k; });
+
+  // Le filet d'huile : un tube dont on découvre puis efface les anneaux.
+  const top = target.clone().addScaledVector(dir, 0.02).setY(victimHeight * 0.96);
+  const curve = new QuadraticBezierCurve3(edge.clone(), edge.clone().addScaledVector(dir, 0.42).setY(edge.y + 0.02), top);
+  const RINGS = 26;
+  const SIDES = 10;
+  const stream = new Mesh(new TubeGeometry(curve, RINGS, 0.05, SIDES), oil);
+  stream.castShadow = true;
+  const flow = (from, to) => stream.geometry.setDrawRange(Math.round(from * RINGS) * SIDES * 6, Math.round((to - from) * RINGS) * SIDES * 6);
+  flow(0, 0);
+  fx.held.add(stream);
+  sound.pour(1.25);
+  await clock.tween(0.2, (k) => { flow(0, k); pot.rotation.x = 1.15 + 0.2 * k; }, ease.in);
+
+  // Elle nappe la cible de haut en bas ; le plan de coupe suit le front de l'huile.
+  const front = new Plane(new Vector3(0.12, 1, 0.09).normalize(), -victimHeight);
+  const coatMaterial = oil.clone();
+  coatMaterial.clippingPlanes = [front];
+  const coat = new Mesh(pieceGeometry(victim.type), coatMaterial);
+  coat.scale.set(1.045, 1.012, 1.045);
+  v.add(coat);
+  const puddle = makePuddle();
+  puddle.position.copy(target).setY(0.011);
+  puddle.scale.setScalar(0.001);
+  fx.held.add(puddle);
+  sound.sizzle(1.9);
+  let next = 0;
+  const lean = v.rotation.x;
+  await clock.tween(0.85, (k) => {
+    front.constant = -lerp(victimHeight + 0.05, -0.12, k);
+    pot.rotation.x = 1.35 + 0.55 * k;
+    pot.userData.surface.scale.setScalar(visible(1 - k));
+    puddle.scale.setScalar(visible(Math.max(0, k - 0.55) * 1.6));
+    v.rotation.z = Math.sin(k * 60) * 0.018;
+    if (k > next) {
+      next += 0.11;
+      fx.smoke(target.clone().setY(victimHeight * (1 - k * 0.6)), UP, 2, 0.9);
+      fx.spark(top, UP, 0xc8761c, 5, 1.5);
+    }
+  }, ease.linear);
+  clock.tween(0.22, (k) => flow(k, 1), ease.in).then(() => { fx.held.remove(stream); stream.geometry.dispose(); });
+  clock.tween(0.4, (k) => { pot.rotation.x = lerp(1.9, 0, k); });
+
+  // Elle bout, tremble de plus en plus, puis cède.
+  await clock.tween(0.55, (k) => {
+    v.rotation.z = Math.sin(k * 75) * (0.02 + 0.045 * k);
+    v.rotation.x = lean * (1 - k);
+    puddle.scale.setScalar(0.72 + 0.28 * k);
+    coatMaterial.emissiveIntensity = 0.4 + 0.9 * k;
+    if (k > next - 1) { next += 0.25; fx.smoke(target.clone().setY(victimHeight * 0.7), UP, 3, 1); }
+  }, ease.linear);
+  stage.flash(target.clone().setY(victimHeight * 0.5));
+  stage.shake(0.06);
+  sound.thud();
+  victim.materials = [oil, victim.materials[1]]; // les morceaux restent huileux
+  fx.smoke(target.clone().setY(victimHeight * 0.5), UP, 10, 1.4);
+  await breakVictim(duel, { cut: 0.8, crush: true, push: 0.5, count: 22 });
+  coatMaterial.dispose();
+
+  await clock.tween(0.45, (k) => {
+    pot.position.lerpVectors(edge, inside, k);
+    pot.scale.setScalar(visible(1 - Math.max(0, k * 2 - 1)));
+    a.rotation.x = 0.07 * (1 - k);
+  });
+  fx.held.remove(pot);
+  clock.tween(0.5, (k) => puddle.scale.setScalar(visible(1 - k))).then(() => fx.held.remove(puddle));
+  await clock.tween(0.3, (k) => grow(1 - k));
+  a.scale.setScalar(1);
+  a.rotation.x = 0;
+  camera.release();
+}
+
 const ATTACKS = { p: swordAttack, n: hoofAttack, b: crossbowAttack, r: cannonAttack, q: fanAttack, k: maceAttack };
 /** Variantes quand la cible est sur une case voisine. */
-const CLOSE_ATTACKS = { b: stockAttack, q: sliceAttack };
+const CLOSE_ATTACKS = { b: stockAttack, q: sliceAttack, r: oilAttack };
