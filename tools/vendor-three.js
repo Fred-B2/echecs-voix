@@ -1,0 +1,14 @@
+// Liste de ce que le jeu utilise de three.js. Pour régénérer vendor/three.js :
+//   npm install && npm run vendor
+export {
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry,
+  CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
+  ExtrudeGeometry, Group, HemisphereLight, InstancedMesh, LatheGeometry, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, Object3D, PMREMGenerator, Path, PCFShadowMap, PerspectiveCamera, Plane,
+  PlaneGeometry, PointLight, Points, PointsMaterial, Quaternion, Raycaster, RingGeometry, SRGBColorSpace,
+  ACESFilmicToneMapping, Scene, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3, WebGLRenderer,
+  Euler, Matrix4, CatmullRomCurve3, Fog,
+} from 'three';
+export { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+export { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+export { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';

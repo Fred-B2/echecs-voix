@@ -1,0 +1,103 @@
+// Bruitages synthétisés : aucun fichier son à télécharger.
+export class Sound {
+  enabled = true;
+  ctx = null;
+
+  /** À appeler depuis un geste de l'utilisateur (obligatoire sur iPhone). */
+  unlock() {
+    if (!this.ctx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      this.ctx = new Ctx();
+      this.out = this.ctx.createGain();
+      this.out.gain.value = 0.5;
+      this.out.connect(this.ctx.destination);
+      const n = this.ctx.sampleRate;
+      this.noiseBuffer = this.ctx.createBuffer(1, n, n);
+      const d = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  }
+
+  get ready() { return this.enabled && this.ctx?.state === 'running'; }
+
+  tone(freq, { at = 0, dur = 0.3, gain = 0.2, type = 'sine', to = freq } = {}) {
+    const t = this.ctx.currentTime + at;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.out);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  noise({ at = 0, dur = 0.2, gain = 0.3, type = 'bandpass', from = 1000, to = from, q = 1, attack = 0.003 } = {}) {
+    const t = this.ctx.currentTime + at;
+    const s = this.ctx.createBufferSource();
+    s.buffer = this.noiseBuffer;
+    const f = this.ctx.createBiquadFilter();
+    f.type = type;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(this.out);
+    s.start(t, Math.random() * 0.4);
+    s.stop(t + dur + 0.02);
+  }
+
+  move() {
+    if (!this.ready) return;
+    this.tone(170, { dur: 0.09, gain: 0.35, to: 90 });
+    this.noise({ dur: 0.05, gain: 0.25, from: 1800 });
+  }
+
+  draw() {
+    if (!this.ready) return;
+    this.noise({ dur: 0.35, gain: 0.12, from: 2500, to: 7000, q: 4, attack: 0.05 });
+    this.tone(2900, { at: 0.12, dur: 0.6, gain: 0.03 });
+  }
+
+  swing(heavy) {
+    if (!this.ready) return;
+    this.noise({ dur: heavy ? 0.36 : 0.24, gain: 0.35, from: heavy ? 300 : 600, to: heavy ? 1100 : 2600, q: 1.6, attack: 0.09 });
+  }
+
+  hit(heavy) {
+    if (!this.ready) return;
+    const f = heavy ? 0.6 : 1;
+    [1210, 1873, 2741, 3967, 5230].forEach((x, i) => this.tone(x * f, { dur: 0.9 - i * 0.13, gain: 0.09 / (1 + i * 0.4), type: i ? 'sine' : 'triangle' }));
+    this.tone(heavy ? 95 : 140, { dur: 0.28, gain: 0.6, to: 42 });
+    this.noise({ dur: 0.09, gain: 0.6, type: 'highpass', from: 2200 });
+  }
+
+  shatter() {
+    if (!this.ready) return;
+    this.noise({ dur: 0.35, gain: 0.5, type: 'lowpass', from: 2600, to: 300 });
+    for (let i = 0; i < 16; i++) {
+      const at = 0.05 + Math.random() ** 1.5 * 0.95;
+      this.noise({ at, dur: 0.03 + Math.random() * 0.05, gain: 0.32 * (1.1 - at), from: 900 + Math.random() * 3000, q: 6 });
+    }
+  }
+
+  notify() {
+    if (!this.ready) return;
+    this.tone(523, { dur: 0.25, gain: 0.12 });
+    this.tone(784, { at: 0.12, dur: 0.4, gain: 0.12 });
+  }
+
+  check() {
+    if (!this.ready) return;
+    this.tone(330, { dur: 0.3, gain: 0.14, type: 'triangle' });
+    this.tone(311, { at: 0.14, dur: 0.5, gain: 0.14, type: 'triangle' });
+  }
+}

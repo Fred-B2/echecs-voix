@@ -1,0 +1,324 @@
+// Pièces classiques (style Staunton) modelées par le code, plus les armes des combats.
+import {
+  BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry,
+  Euler, ExtrudeGeometry, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Path, Quaternion, Shape,
+  SphereGeometry, TorusGeometry, Vector3, toCreasedNormals,
+} from '../vendor/three.js';
+
+export const HEIGHT = { p: 0.8, r: 0.96, n: 1.14, b: 1.2, q: 1.42, k: 1.62 };
+const RADIUS = { p: 0.27, r: 0.32, n: 0.33, b: 0.31, q: 0.35, k: 0.36 };
+const BODY = 0;
+const TRIM = 1;
+
+const place = (geometry, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1] } = {}) =>
+  geometry.applyMatrix4(new Matrix4().compose(
+    new Vector3(...at), new Quaternion().setFromEuler(new Euler(...rot)), new Vector3(...scale)));
+
+const ball = (r, at, scale) => place(new SphereGeometry(r, 24, 16), { at, scale });
+const ring = (r, y, tube, squash = 1) => place(new TorusGeometry(r, tube, 10, 40), { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 1, squash] });
+
+/** Solide de révolution fermé : le tracé part de l'axe et y revient. */
+function lathe(draw, divisions = 8) {
+  const path = new Path();
+  path.moveTo(0, 0);
+  draw(path);
+  return new LatheGeometry(path.getPoints(divisions), 40);
+}
+
+/** Pied et fût communs, jusqu'à la collerette. */
+function foot(path, R, neck, collar) {
+  path.lineTo(R, 0);
+  path.quadraticCurveTo(R + 0.02, 0.05, R - 0.015, 0.09);
+  path.lineTo(R * 0.86, 0.115);
+  path.quadraticCurveTo(R * 0.92, 0.19, R * 0.66, 0.235);
+  path.bezierCurveTo(neck * 1.25, 0.3, neck, collar * 0.62, neck, collar);
+}
+
+/** Volume lissé le long d'une courbe du plan (z, y) : encolure, tête, crinière du cavalier. */
+function loft(sections, steps = 28, sides = 20) {
+  const curve = new CatmullRomCurve3(sections.map(([z, y]) => new Vector3(0, y, z)));
+  const at = (t, k) => {
+    const x = t * (sections.length - 1);
+    const i = Math.min(Math.floor(x), sections.length - 2);
+    const f = x - i;
+    const s = f * f * (3 - 2 * f);
+    return sections[i][k] * (1 - s) + sections[i + 1][k] * s;
+  };
+  const rings = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const p = curve.getPoint(t);
+    const tan = curve.getTangent(t);
+    const n = new Vector3(0, -tan.z, tan.y);
+    const round = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 14)));
+    const deep = at(t, 2) * round;
+    const wide = at(t, 3) * round;
+    rings.push(Array.from({ length: sides }, (_, j) => {
+      const a = (j / sides) * Math.PI * 2;
+      return p.clone().addScaledVector(n, Math.cos(a) * deep).add(new Vector3(Math.sin(a) * wide, 0, 0));
+    }));
+  }
+  const pos = [];
+  const tri = (a, b, c) => pos.push(...a, ...b, ...c);
+  for (let i = 0; i < steps; i++) {
+    for (let j = 0; j < sides; j++) {
+      const k = (j + 1) % sides;
+      tri(rings[i][j], rings[i][k], rings[i + 1][j]);
+      tri(rings[i][k], rings[i + 1][k], rings[i + 1][j]);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  return g;
+}
+
+/** Assure des faces tournées vers l'extérieur (volume signé positif). */
+function outward(g) {
+  const p = g.attributes.position.array;
+  let volume = 0;
+  for (let i = 0; i < p.length; i += 9) {
+    volume += p[i] * (p[i + 4] * p[i + 8] - p[i + 5] * p[i + 7])
+      - p[i + 1] * (p[i + 3] * p[i + 8] - p[i + 5] * p[i + 6])
+      + p[i + 2] * (p[i + 3] * p[i + 7] - p[i + 4] * p[i + 6]);
+  }
+  if (volume < 0) {
+    for (let i = 0; i < p.length; i += 9) {
+      for (let k = 0; k < 3; k++) [p[i + 3 + k], p[i + 6 + k]] = [p[i + 6 + k], p[i + 3 + k]];
+    }
+  }
+  return g;
+}
+
+function assemble(parts) {
+  const chunks = parts.map(([geometry, material]) => {
+    let g = geometry.index ? geometry.toNonIndexed() : geometry;
+    g = outward(g);
+    for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
+    g.clearGroups();
+    return { g: toCreasedNormals(g, 0.7), material };
+  }).sort((a, b) => a.material - b.material);
+
+  const total = chunks.reduce((n, c) => n + c.g.attributes.position.count, 0);
+  const pos = new Float32Array(total * 3);
+  const nor = new Float32Array(total * 3);
+  const out = new BufferGeometry();
+  let offset = 0;
+  for (const { g, material } of chunks) {
+    const count = g.attributes.position.count;
+    pos.set(g.attributes.position.array, offset * 3);
+    nor.set(g.attributes.normal.array, offset * 3);
+    const last = out.groups.at(-1);
+    if (last?.materialIndex === material) last.count += count;
+    else out.addGroup(offset, count, material);
+    offset += count;
+  }
+  out.setAttribute('position', new BufferAttribute(pos, 3));
+  out.setAttribute('normal', new BufferAttribute(nor, 3));
+  out.computeBoundingSphere();
+  return out;
+}
+
+const builders = {
+  p(R) {
+    const neck = 0.095;
+    return [
+      [lathe((p) => { foot(p, R, neck, 0.47); p.lineTo(neck, 0.52); p.lineTo(0, 0.52); }), BODY],
+      [ball(0.158, [0, 0.635, 0]), BODY],
+      [ring(0.11, 0.475, 0.042, 0.55), TRIM],
+    ];
+  },
+  r(R) {
+    const neck = 0.17;
+    const parts = [
+      [lathe((p) => {
+        foot(p, R, neck, 0.6);
+        p.quadraticCurveTo(neck + 0.01, 0.67, 0.25, 0.7);
+        p.lineTo(0.25, 0.85); p.lineTo(0.17, 0.85); p.lineTo(0.16, 0.8); p.lineTo(0, 0.8);
+      }), BODY],
+      [ring(neck + 0.015, 0.6, 0.035, 0.6), TRIM],
+    ];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const w = 0.32;
+      const s = new Shape();
+      s.absarc(0, 0, 0.25, a - w, a + w, false);
+      s.absarc(0, 0, 0.17, a + w, a - w, true);
+      s.closePath();
+      const g = new ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 6 });
+      parts.push([place(g, { at: [0, 0.96, 0], rot: [Math.PI / 2, 0, 0] }), BODY]);
+    }
+    return parts;
+  },
+  b(R) {
+    const neck = 0.1;
+    return [
+      [lathe((p) => {
+        foot(p, R, neck, 0.66);
+        p.lineTo(0.12, 0.71);
+        p.bezierCurveTo(0.24, 0.78, 0.2, 0.95, 0.05, 1.1);
+        p.lineTo(0, 1.12);
+      }), BODY],
+      [ball(0.045, [0, 1.145, 0]), TRIM],
+      [ring(0.125, 0.665, 0.045, 0.5), TRIM],
+      [ring(0.1, 0.74, 0.025, 0.7), TRIM],
+      [place(new TorusGeometry(0.163, 0.014, 8, 36), { at: [0, 0.905, 0.02], rot: [1.02, 0, 0], scale: [1, 1.12, 1] }), TRIM],
+    ];
+  },
+  q(R) {
+    const neck = 0.115;
+    const parts = [
+      [lathe((p) => {
+        foot(p, R, neck, 0.84);
+        p.bezierCurveTo(neck + 0.01, 0.98, 0.17, 1.12, 0.24, 1.22);
+        p.lineTo(0.19, 1.215);
+        p.quadraticCurveTo(0.13, 1.3, 0, 1.33);
+      }), BODY],
+      [ball(0.055, [0, 1.36, 0]), TRIM],
+      [ring(0.15, 0.845, 0.045, 0.5), TRIM],
+      [ring(0.125, 0.92, 0.028, 0.7), TRIM],
+    ];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      parts.push([ball(0.036, [Math.sin(a) * 0.225, 1.235, Math.cos(a) * 0.225]), TRIM]);
+    }
+    return parts;
+  },
+  k(R) {
+    const neck = 0.125;
+    return [
+      [lathe((p) => {
+        foot(p, R, neck, 0.9);
+        p.bezierCurveTo(neck + 0.01, 1.02, 0.17, 1.14, 0.225, 1.24);
+        p.quadraticCurveTo(0.225, 1.28, 0.19, 1.29);
+        p.quadraticCurveTo(0.1, 1.37, 0, 1.39);
+      }), BODY],
+      [ring(0.16, 0.905, 0.048, 0.5), TRIM],
+      [ring(0.135, 0.985, 0.028, 0.7), TRIM],
+      [ring(0.222, 1.25, 0.022, 1), TRIM],
+      [place(new BoxGeometry(0.055, 0.25, 0.05), { at: [0, 1.495, 0] }), TRIM],
+      [place(new BoxGeometry(0.18, 0.055, 0.05), { at: [0, 1.53, 0] }), TRIM],
+    ];
+  },
+  n(R) {
+    // [z, y, profondeur, largeur] ; le cheval regarde vers +z.
+    const neck = [[0.0, 0.2, 0.24, 0.21], [-0.05, 0.36, 0.23, 0.17], [-0.09, 0.55, 0.2, 0.14], [-0.06, 0.74, 0.165, 0.12], [0.0, 0.9, 0.13, 0.105], [0.04, 0.99, 0.08, 0.07]];
+    const head = [[-0.07, 0.98, 0.09, 0.075], [0.03, 0.93, 0.135, 0.115], [0.13, 0.86, 0.12, 0.1], [0.23, 0.775, 0.085, 0.076], [0.31, 0.71, 0.078, 0.072], [0.355, 0.67, 0.05, 0.05]];
+    const mane = [[-0.2, 0.32, 0.03, 0.025], [-0.29, 0.5, 0.055, 0.035], [-0.255, 0.72, 0.065, 0.036], [-0.16, 0.92, 0.065, 0.034], [-0.04, 1.06, 0.05, 0.03], [0.07, 1.06, 0.022, 0.02]];
+    const parts = [
+      [lathe((p) => {
+        p.lineTo(R, 0);
+        p.quadraticCurveTo(R + 0.02, 0.05, R - 0.015, 0.09);
+        p.lineTo(R * 0.86, 0.115);
+        p.quadraticCurveTo(R * 0.92, 0.19, R * 0.76, 0.24);
+        p.lineTo(0, 0.28);
+      }), BODY],
+      [loft(neck), BODY],
+      [loft(head), BODY],
+      [loft(mane), TRIM],
+      [ring(R * 0.77, 0.24, 0.025, 0.8), TRIM],
+      // muserolle
+      [place(new TorusGeometry(0.083, 0.012, 8, 28), { at: [0, 0.79, 0.21], rot: [0.68, 0, 0], scale: [0.98, 1.08, 1] }), TRIM],
+    ];
+    for (const side of [-1, 1]) {
+      parts.push([place(new ConeGeometry(0.038, 0.15, 12), { at: [side * 0.062, 1.07, 0.0], rot: [-0.25, 0, side * -0.18] }), BODY]);
+      parts.push([ball(0.021, [side * 0.103, 0.915, 0.1]), TRIM]);
+      parts.push([ball(0.014, [side * 0.05, 0.725, 0.335]), TRIM]);
+    }
+    return parts;
+  },
+};
+
+const cache = {};
+export function pieceGeometry(type) {
+  if (!cache[type]) {
+    cache[type] = assemble([...builders[type](RADIUS[type]), [ring(RADIUS[type] * 0.87, 0.115, 0.022, 0.8), TRIM]]);
+  }
+  return cache[type];
+}
+
+// ---------- Armes ----------
+
+const steel = new MeshStandardMaterial({ color: 0xdfe6ea, metalness: 0.95, roughness: 0.18 });
+const iron = new MeshStandardMaterial({ color: 0x6d7478, metalness: 0.85, roughness: 0.42 });
+const gold = new MeshStandardMaterial({ color: 0xd9a441, metalness: 0.95, roughness: 0.28 });
+const leather = new MeshStandardMaterial({ color: 0x5a2f22, roughness: 0.8 });
+
+function blade(length, width, curve = 0) {
+  const s = new Shape();
+  s.moveTo(-width, 0);
+  s.quadraticCurveTo(-width + curve, length * 0.5, -width * 0.7 + curve * 2, length * 0.84);
+  s.lineTo(curve * 2.6, length);
+  s.lineTo(width * 0.7 + curve * 2, length * 0.84);
+  s.quadraticCurveTo(width + curve, length * 0.5, width, 0);
+  s.closePath();
+  const g = new ExtrudeGeometry(s, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.012, bevelSize: width * 0.55, bevelOffset: -width * 0.55, bevelSegments: 1, curveSegments: 10 });
+  return new Mesh(g.translate(0, 0, -0.002), steel);
+}
+
+/** La lame suit +y, son tranchant ±x devient ±z après rotation : elle frappe vers l'avant. */
+function sword({ length, width, guard, curve = 0 }) {
+  const g = new Group();
+  const b = blade(length, width, curve);
+  b.position.y = 0.05;
+  const cross = new Mesh(new CapsuleGeometry(0.017, guard, 4, 10).rotateZ(Math.PI / 2), gold);
+  cross.position.y = 0.045;
+  const grip = new Mesh(new CylinderGeometry(0.016, 0.019, 0.16, 10), leather);
+  grip.position.y = -0.045;
+  const pommel = new Mesh(new SphereGeometry(0.031, 14, 10), gold);
+  pommel.position.y = -0.135;
+  g.add(b, cross, grip, pommel);
+  g.rotation.y = Math.PI / 2;
+  g.userData = { base: 0.12, tip: length + 0.05 };
+  return g;
+}
+
+function hammer() {
+  const g = new Group();
+  const shaft = new Mesh(new CylinderGeometry(0.02, 0.023, 0.72, 10), leather);
+  shaft.position.y = 0.2;
+  const head = new Mesh(new CylinderGeometry(0.115, 0.115, 0.34, 8).rotateX(Math.PI / 2), iron);
+  head.position.y = 0.6;
+  g.add(shaft, head);
+  for (const z of [-0.15, 0.15]) {
+    const band = new Mesh(new CylinderGeometry(0.128, 0.128, 0.045, 8).rotateX(Math.PI / 2), gold);
+    band.position.set(0, 0.6, z);
+    g.add(band);
+  }
+  g.userData = { base: 0.48, tip: 0.72 };
+  return g;
+}
+
+/** Gantelet qui tient l'arme. */
+function gauntlet() {
+  const g = new Group();
+  const palm = new Mesh(new BoxGeometry(0.075, 0.085, 0.09), iron);
+  palm.position.set(0.015, -0.045, 0);
+  g.add(palm);
+  for (let i = 0; i < 4; i++) {
+    const finger = new Mesh(new CapsuleGeometry(0.013, 0.05, 3, 8).rotateX(Math.PI / 2), iron);
+    finger.position.set(-0.028, -0.012 - i * 0.024, 0.006);
+    g.add(finger);
+  }
+  const cuff = new Mesh(new CylinderGeometry(0.05, 0.075, 0.12, 14).rotateX(-Math.PI / 2), iron);
+  cuff.position.set(0.012, -0.045, -0.1);
+  const rim = new Mesh(new TorusGeometry(0.073, 0.01, 8, 20), gold);
+  rim.position.set(0.012, -0.045, -0.16);
+  g.add(cuff, rim);
+  return g;
+}
+
+export function makeWeapon(type) {
+  const g = new Group();
+  const tool = {
+    p: () => sword({ length: 0.5, width: 0.034, guard: 0.13 }),
+    n: () => sword({ length: 0.72, width: 0.034, guard: 0.12, curve: 0.035 }),
+    b: () => sword({ length: 0.68, width: 0.03, guard: 0.17 }),
+    r: hammer,
+    q: () => sword({ length: 0.72, width: 0.024, guard: 0.15 }),
+    k: () => sword({ length: 0.95, width: 0.052, guard: 0.26 }),
+  }[type]();
+  g.add(tool, gauntlet());
+  g.userData = tool.userData;
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}

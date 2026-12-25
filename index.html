@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Échecs voix</title>
+  <meta name="description" content="Une partie d’échecs en 3D contre un ami, à la voix ou au doigt. Les pièces se battent et se brisent.">
+  <meta name="theme-color" content="#14201d">
+  <meta property="og:title" content="Échecs voix">
+  <meta property="og:description" content="Une partie d’échecs en 3D où les pièces se battent. Touchez pour rejoindre.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/alegreya-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="home">
+  <canvas id="scene" aria-label="Échiquier en 3D"></canvas>
+
+  <main id="home" class="home">
+    <h1>Échecs voix</h1>
+    <p class="lead">Dites votre coup, vos pièces se battent.</p>
+    <div class="actions">
+      <button id="resume" class="btn primary" hidden>Reprendre la partie en cours</button>
+      <button id="invite" class="btn primary">Inviter un ami</button>
+      <button id="local" class="btn">Jouer à deux sur cet écran</button>
+    </div>
+    <fieldset class="colors">
+      <legend>Avec un ami, je joue</legend>
+      <label><input type="radio" name="color" value="w" checked><span>les blancs</span></label>
+      <label><input type="radio" name="color" value="b"><span>les noirs</span></label>
+      <label><input type="radio" name="color" value="?"><span>au hasard</span></label>
+    </fieldset>
+  </main>
+
+  <section id="game" class="game" aria-label="Partie">
+    <header id="top" class="bar">
+      <button id="menu-open" class="icon" aria-label="Menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="who">
+        <strong id="opponent">Adversaire</strong>
+        <span id="link" class="link"></span>
+      </div>
+      <div id="taken-top" class="taken" aria-label="Pièces prises par l’adversaire"></div>
+    </header>
+
+    <footer id="bottom" class="dock">
+      <div class="line">
+        <p id="status" class="status" role="status"></p>
+        <div id="taken-bottom" class="taken" aria-label="Pièces prises par vous"></div>
+      </div>
+      <ol id="moves" class="moves" aria-label="Coups joués"></ol>
+      <div id="heard" class="heard" hidden>
+        <span id="heard-text"></span>
+        <button id="cancel" class="btn small" hidden>Annuler</button>
+      </div>
+      <form id="typed" class="typed" hidden>
+        <input id="typed-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="cavalier f3" aria-label="Écrire un coup">
+        <button class="btn small primary">Jouer</button>
+      </form>
+      <div class="controls">
+        <button id="keyboard" class="icon" aria-label="Écrire un coup" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+        </button>
+        <button id="mic" class="mic">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+          <span id="mic-label">Dire un coup</span>
+        </button>
+        <button id="recenter" class="icon" aria-label="Recentrer la vue">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.5"/></svg>
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <dialog id="share">
+    <h2>Invitez votre ami</h2>
+    <p>Envoyez-lui ce lien, puis <strong>revenez sur cette page</strong> et gardez-la ouverte.</p>
+    <output id="share-link" class="code"></output>
+    <div class="actions">
+      <button id="share-send" class="btn primary">Envoyer le lien</button>
+      <button id="share-copy" class="btn">Copier le lien</button>
+    </div>
+    <p id="share-state" class="note" role="status">En attente de votre ami…</p>
+    <button class="btn quiet" data-close>Voir l’échiquier</button>
+  </dialog>
+
+  <dialog id="promotion">
+    <h2>Votre pion devient…</h2>
+    <div class="choices">
+      <button class="btn" value="q">Dame</button>
+      <button class="btn" value="r">Tour</button>
+      <button class="btn" value="b">Fou</button>
+      <button class="btn" value="n">Cavalier</button>
+    </div>
+  </dialog>
+
+  <dialog id="menu">
+    <h2>Partie</h2>
+    <div class="actions">
+      <button id="menu-share" class="btn">Renvoyer le lien</button>
+      <button id="menu-draw" class="btn">Proposer la nulle</button>
+      <button id="menu-resign" class="btn danger">Abandonner</button>
+      <button id="menu-home" class="btn">Retour à l’accueil</button>
+    </div>
+    <div class="options">
+      <label><input type="checkbox" id="opt-sound" checked> Bruitages</label>
+      <label><input type="checkbox" id="opt-speak" checked> Annoncer les coups à voix haute</label>
+      <label><input type="checkbox" id="opt-camera" checked> Gros plan sur les combats</label>
+    </div>
+    <details>
+      <summary>Comment dicter un coup</summary>
+      <ul>
+        <li>« cavalier f3 », « pion e4 » ou « e2 e4 »</li>
+        <li>« fou prend f7 » ou « dame prend cavalier »</li>
+        <li>« tour a en d1 » si deux tours peuvent y aller</li>
+        <li>« petit roque », « grand roque »</li>
+        <li>« e8 dame » pour une promotion</li>
+      </ul>
+      <p>La voix est transcrite par le service de votre navigateur (Apple ou Google).</p>
+    </details>
+    <button class="btn quiet" data-close>Revenir à la partie</button>
+  </dialog>
+
+  <dialog id="ask">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <div class="actions">
+      <button id="ask-yes" class="btn primary"></button>
+      <button id="ask-no" class="btn"></button>
+    </div>
+  </dialog>
+
+  <noscript>Ce jeu a besoin de JavaScript.</noscript>
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,2 +1,43 @@
-# echecs-voix
-Échecs voix : jeu d'échecs 3D en ligne à deux
+# Échecs voix
+
+Jeu d'échecs en 3D, à deux en ligne, à la voix ou au doigt. À chaque prise, l'attaquant dégaine et brise réellement la pièce adverse.
+
+**Jouer : https://fred-b2.github.io/echecs-voix/**
+
+## Jouer en ligne
+
+1. « Inviter un ami », puis envoyer le lien.
+2. Revenir sur la page et la garder ouverte : votre ami rejoint la partie en ouvrant le lien.
+
+Chaque appareil garde la partie en mémoire. Après une coupure, rouvrir le même lien suffit, dès que les deux joueurs sont de nouveau sur la page.
+
+## Dicter un coup
+
+« cavalier f3 », « e2 e4 », « fou prend f7 », « dame prend cavalier », « tour a en d1 », « petit roque », « e8 dame ».
+Le clavier de l'interface accepte les mêmes phrases.
+
+La reconnaissance vocale est celle du navigateur (Safari, Chrome, Edge) : la voix est transcrite par Apple, Google ou Microsoft. Firefox ne la propose pas.
+
+## Fonctionnement
+
+Site statique, sans compilation ni serveur à gérer : GitHub Pages publie la branche `main` telle quelle.
+
+Les deux navigateurs sont reliés directement (WebRTC). Le [service public gratuit de PeerJS](https://peerjs.com) sert à la mise en relation et, sur certains réseaux, de relais. Il n'offre aucune garantie de disponibilité.
+
+| Fichier | Rôle |
+| --- | --- |
+| `js/main.js` | Interface et déroulement d'une partie |
+| `js/match.js` | État de la partie et synchronisation entre joueurs |
+| `js/net.js` | Liaison entre les deux navigateurs, reconnexion |
+| `js/parser.js` | Compréhension des coups en français |
+| `js/voice.js` | Micro et annonces parlées |
+| `js/stage.js` | Scène 3D, caméra, déplacements |
+| `js/fight.js` | Chorégraphie des combats |
+| `js/pieces.js`, `js/shatter.js`, `js/fx.js` | Pièces et armes, découpe en morceaux, éclats et étincelles |
+
+```sh
+npm start   # ouvre un serveur local
+npm test    # tests des coups dictés, de la synchronisation et de la casse des pièces
+```
+
+Bibliothèques incluses dans `vendor/` : three.js, chess.js, PeerJS. Leurs licences sont dans `vendor/licenses/`.

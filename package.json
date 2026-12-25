@@ -1,0 +1,18 @@
+{
+  "name": "echecs-voix",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Échecs voix : jeu d'échecs 3D en ligne à deux",
+  "scripts": {
+    "start": "npx --yes http-server -c-1 .",
+    "test": "node --test",
+    "vendor": "esbuild tools/vendor-three.js --bundle --minify --format=esm --outfile=vendor/three.js && esbuild node_modules/chess.js/dist/esm/chess.js --minify --format=esm --outfile=vendor/chess.js && cp node_modules/peerjs/dist/peerjs.min.js vendor/"
+  },
+  "devDependencies": {
+    "chess.js": "1.4.0",
+    "esbuild": "^0.28.0",
+    "peerjs": "1.5.5",
+    "three": "0.188.0"
+  }
+}
