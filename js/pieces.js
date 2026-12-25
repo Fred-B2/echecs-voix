@@ -118,8 +118,8 @@ function assemble(parts) {
   return out;
 }
 
-/** Couronne du roi, centrée sur son bandeau : elle peut quitter sa tête (voir l'attaque du roi). */
-export const CROWN_Y = 1.265;
+/** Couronne du roi, centrée sur son bandeau. */
+const CROWN_Y = 1.265;
 function crownParts() {
   const band = [[0.198, -0.035], [0.236, -0.035], [0.242, 0], [0.236, 0.035], [0.198, 0.035], [0.198, -0.035]];
   const parts = [new LatheGeometry(band.map(([r, y]) => new Vector2(r, y)), 40)];
@@ -130,7 +130,7 @@ function crownParts() {
   }
   for (const turn of [0, Math.PI / 2]) parts.push(place(new TorusGeometry(0.205, 0.015, 8, 28, Math.PI), { rot: [0, turn, 0] }));
   parts.push(ball(0.034, [0, 0.215, 0]), place(new BoxGeometry(0.046, 0.17, 0.042), { at: [0, 0.3, 0] }), place(new BoxGeometry(0.135, 0.046, 0.042), { at: [0, 0.32, 0] }));
-  return parts.map((g) => [g, TRIM]);
+  return parts.map((g) => [place(g, { at: [0, CROWN_Y, 0] }), TRIM]);
 }
 
 const builders = {
@@ -209,6 +209,7 @@ const builders = {
       }), BODY],
       [ring(0.16, 0.905, 0.048, 0.5), TRIM],
       [ring(0.135, 0.985, 0.028, 0.7), TRIM],
+      ...crownParts(),
     ];
   },
   n(R) {
@@ -241,15 +242,10 @@ const builders = {
 };
 
 const cache = {};
-const plain = (type) => [...builders[type](RADIUS[type]), [ring(RADIUS[type] * 0.87, 0.115, 0.022, 0.8), TRIM]];
-
 export function pieceGeometry(type) {
-  cache[type] ??= assemble(type === 'k' ? [...plain('k'), ...crownParts().map(([g, m]) => [place(g, { at: [0, CROWN_Y, 0] }), m])] : plain(type));
+  cache[type] ??= assemble([...builders[type](RADIUS[type]), [ring(RADIUS[type] * 0.87, 0.115, 0.022, 0.8), TRIM]]);
   return cache[type];
 }
-/** Le roi tête nue, et sa couronne seule. */
-export const bareKingGeometry = () => (cache.bare ??= assemble(plain('k')));
-export const crownGeometry = () => (cache.crown ??= assemble(crownParts()));
 
 // ---------- Armes ----------
 
@@ -290,7 +286,7 @@ function sword({ length, width, guard }) {
   return g;
 }
 
-/** Gantelet qui tient l'arme ou la couronne. */
+/** Gantelet qui tient une arme. */
 export function gauntlet() {
   const g = new Group();
   const palm = new Mesh(new BoxGeometry(0.075, 0.085, 0.09), iron);
@@ -317,6 +313,27 @@ export function makeSword() {
   const tool = sword({ length: 0.5, width: 0.034, guard: 0.13 });
   g.add(tool, gauntlet());
   g.userData = tool.userData;
+  return shadowed(g);
+}
+
+/** Sceptre royal, lourd comme une masse d'armes, tenu à deux mains le long de +y. */
+export function makeMace() {
+  const g = new Group();
+  const add = (geometry, material, y) => { const m = new Mesh(geometry, material); m.position.y = y; g.add(m); return m; };
+  add(new CylinderGeometry(0.024, 0.028, 0.86, 12), gold, 0.2);
+  add(new CylinderGeometry(0.032, 0.032, 0.34, 12), leather, -0.02);
+  add(new SphereGeometry(0.045, 16, 12), gold, -0.25);
+  for (const y of [0.17, 0.46, 0.8]) add(new TorusGeometry(0.036, 0.013, 8, 20).rotateX(Math.PI / 2), gold, y);
+  add(new SphereGeometry(0.105, 22, 16), iron, 0.64);
+  for (let i = 0; i < 8; i++) { // ailettes
+    const s = new Shape();
+    s.moveTo(0.06, -0.15); s.lineTo(0.15, -0.06); s.lineTo(0.175, 0); s.lineTo(0.15, 0.06); s.lineTo(0.06, 0.15);
+    s.closePath();
+    add(new ExtrudeGeometry(s, { depth: 0.02, bevelEnabled: false }).translate(0, 0, -0.01), i % 2 ? steel : gold, 0.64).rotation.y = i * Math.PI / 4;
+  }
+  add(new SphereGeometry(0.04, 16, 12), feather, 0.85);
+  for (const y of [0.1, -0.12]) { const hand = gauntlet(); hand.position.y = y + 0.04; hand.scale.setScalar(1.15); g.add(hand); }
+  g.userData = { base: 0.4, tip: 0.85 };
   return shadowed(g);
 }
 

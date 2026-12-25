@@ -80,16 +80,10 @@ export class Sound {
     this.noise({ dur: 0.09, gain: 0.6, type: 'highpass', from: 2200 });
   }
 
-  /** Sifflement tournoyant de la couronne en vol. */
+  /** Sifflement tournoyant de l'éventail en vol. */
   whirl(dur) {
     if (!this.ready) return;
     for (let at = 0; at < dur; at += 0.075) this.noise({ at, dur: 0.07, gain: 0.2, from: 900, to: 2000, q: 3, attack: 0.03 });
-  }
-
-  /** Tintement : la couronne retombe sur la tête du roi. */
-  ding() {
-    if (!this.ready) return;
-    [1568, 2637, 3951].forEach((f, i) => this.tone(f, { dur: 0.8 - i * 0.2, gain: 0.11 / (i + 1) }));
   }
 
   /** Lames de l'éventail qui se déploient. */
