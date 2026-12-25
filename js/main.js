@@ -1,6 +1,7 @@
 // Relie l'interface, la scène, la voix et la liaison en ligne.
 import { Chess } from '../vendor/chess.js';
 import { Sound } from './audio.js';
+import { Gallery } from './gallery.js';
 import { Match, other, reconcile } from './match.js';
 import { Link, makeCode, validCode } from './net.js';
 import { describeMove, frenchSan, parseAlternatives, parseMove } from './parser.js';
@@ -14,9 +15,10 @@ const settings = { sound: true, speak: true, camera: !calm, turn: true, ...store
 
 const sound = new Sound();
 let stage;
+let gallery;
 
 const game = {
-  mode: 'home', // 'home' | 'local' | 'online'
+  mode: 'home', // 'home' | 'local' | 'online' | 'gallery'
   match: null,
   me: null, // ma couleur en ligne ; null sur un écran partagé
   role: null,
@@ -119,6 +121,7 @@ async function tryMove(candidates) {
 }
 
 function onTap({ piece, square }) {
+  if (game.mode === 'gallery') { if (stage.clock.busy) stage.clock.speed = 4; return; }
   if (game.mode === 'home' || !game.match) return;
   if (game.running) { stage.clock.speed = 4; return; } // toucher pendant un combat l'accélère
   if (!myTurn()) return;
@@ -482,6 +485,7 @@ $('share-copy').onclick = async () => {
 // ---------- Accueil et menu ----------
 
 function leave() {
+  gallery.close();
   game.link?.stop();
   voice.stop();
   cancelPending();
@@ -495,14 +499,18 @@ function leave() {
 
 function showScreen(name) {
   document.body.dataset.screen = name;
-  sound.enabled = name === 'game' && settings.sound;
+  sound.enabled = name !== 'home' && settings.sound;
   stage.setDemo(name === 'home' && !calm);
   layout();
 }
 
 function layout() {
   if (document.body.dataset.screen === 'home') {
-    stage.setMargins(0, innerWidth < 800 ? Math.round(innerHeight * 0.5) : 0);
+    // Sur téléphone, l'échiquier occupe l'espace laissé libre au-dessus du titre.
+    const title = document.querySelector('#home h1').getBoundingClientRect().top;
+    stage.setMargins(0, innerWidth < 800 && innerHeight > innerWidth ? Math.round(innerHeight - title - 6) : 0);
+  } else if (document.body.dataset.screen === 'gallery' && innerHeight > 520) {
+    stage.setMargins($('gallery-top').offsetHeight, $('gallery-bottom').offsetHeight);
   } else if (innerHeight <= 520 && innerWidth > innerHeight) stage.setMargins(0, 0);
   else {
     // Les messages et la saisie passent par-dessus la scène : l'échiquier ne doit pas bouger quand ils s'affichent.
@@ -556,6 +564,15 @@ function startLocal(match = null) {
   setMatch(match || new Match());
 }
 
+function openGallery() {
+  leave();
+  game.mode = 'gallery';
+  showScreen('gallery');
+  gallery.open();
+}
+
+$('gallery-open').onclick = openGallery;
+$('gallery-close').onclick = home;
 $('local').onclick = () => startLocal();
 $('invite').onclick = () => {
   const choice = document.querySelector('[name=color]:checked').value;
@@ -620,6 +637,7 @@ async function boot() {
     document.querySelector('#home .actions').hidden = true;
     return;
   }
+  gallery = new Gallery($('gallery'), stage);
   stage.onTap = onTap;
   window.addEventListener('pointerdown', () => { sound.unlock(); voice.prime(); }, { capture: true });
   window.addEventListener('resize', layout);

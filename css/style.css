@@ -45,7 +45,7 @@ p { margin: 0; }
 
 /* Accueil */
 .home, .game { position: fixed; inset: 0; pointer-events: none; }
-body:not([data-screen="home"]) .home, body:not([data-screen="game"]) .game { display: none; }
+body:not([data-screen="home"]) .home, body:not([data-screen="game"]) #game, body:not([data-screen="gallery"]) #gallery { display: none; }
 .home {
   display: flex; flex-direction: column; justify-content: flex-end; gap: .9rem;
   padding: calc(var(--top) + 1.5rem) 1.5rem calc(var(--bottom) + 1.5rem);
@@ -61,6 +61,12 @@ body:not([data-screen="home"]) .home, body:not([data-screen="game"]) .game { dis
 .colors span { display: grid; place-items: center; min-height: 2.75rem; border: 1px solid var(--line); border-radius: .6rem; white-space: nowrap; background: var(--panel); }
 .colors input:checked + span { border-color: var(--brass); color: var(--brass); font-weight: 700; }
 .colors input:focus-visible + span { outline: 3px solid var(--brass); outline-offset: 2px; }
+@media (max-height: 700px) {
+  .home { gap: .6rem; }
+  .home h1 { font-size: 3rem; }
+  .home .btn small { display: none; }
+  .lead { font-size: 1.1rem; margin-bottom: 0; }
+}
 @media (min-width: 800px) {
   .home { justify-content: center; padding-left: clamp(2rem, 7vw, 7rem); background: linear-gradient(to right, rgb(20 32 29 / .94) 20%, transparent 62%); }
 }
@@ -113,6 +119,27 @@ body:not([data-screen="home"]) .home, body:not([data-screen="game"]) .game { dis
 @media (max-height: 520px) and (orientation: landscape) {
   .dock { left: auto; right: 0; margin: 0; width: 17rem; }
   .bar { right: auto; width: 17rem; }
+}
+
+/* Voir les combats */
+.hint { color: var(--muted); font-size: .95rem; }
+.attacks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.chip { padding: .35rem .2rem; font-size: 1rem; line-height: 1.15; }
+.chip small { font-size: .9rem; color: var(--muted); }
+.chip[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+.targets-row { display: flex; align-items: center; gap: .7rem; }
+.targets { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; }
+.targets label { position: relative; }
+.targets input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.targets span { display: grid; place-items: center; height: 2.75rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--panel); font-size: 1.6rem; line-height: 1; font-variant-emoji: text; font-family: "Apple Symbols", "Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols 2", sans-serif; }
+.targets[data-color="w"] span { color: #fff3d8; }
+.targets[data-color="b"] span { color: #d0705d; }
+.targets input:checked + span { border-color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); }
+.targets input:focus-visible + span { outline: 3px solid var(--brass); outline-offset: 2px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.pair .btn { padding-inline: .4rem; }
+@media (max-height: 520px) and (orientation: landscape) {
+  #gallery .dock { width: 20rem; max-height: 100%; overflow-y: auto; }
 }
 
 /* Fenêtres */

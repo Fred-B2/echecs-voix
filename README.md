@@ -15,6 +15,10 @@ Chaque appareil garde la partie en mémoire. Après une coupure, rouvrir le mêm
 
 « Jouer en local » : deux joueurs sur le même appareil, chacun son tour, sans adversaire en ligne. L'échiquier se tourne vers celui qui doit jouer (réglable dans le menu).
 
+## Voir les combats
+
+« Voir les combats », à l'accueil, joue chaque attaque à la demande : choisir la cible, le camp, puis l'attaque, ou « Tout enchaîner ».
+
 ## Dicter un coup
 
 « cavalier f3 », « e2 e4 », « fou prend f7 », « dame prend cavalier », « tour a en d1 », « petit roque », « e8 dame ».
@@ -37,6 +41,7 @@ Les deux navigateurs sont reliés directement (WebRTC). Le [service public gratu
 | `js/voice.js` | Micro et annonces parlées |
 | `js/stage.js` | Scène 3D, caméra, déplacements |
 | `js/fight.js` | Chorégraphie des combats |
+| `js/gallery.js` | Écran « Voir les combats » |
 | `js/pieces.js`, `js/shatter.js`, `js/fx.js` | Pièces et armes, découpe en morceaux, éclats et étincelles |
 
 ```sh

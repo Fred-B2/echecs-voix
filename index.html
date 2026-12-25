@@ -22,6 +22,7 @@
       <button id="resume" class="btn primary" hidden>Reprendre la partie en cours</button>
       <button id="invite" class="btn primary">Jouer en ligne<small>Invitez un ami avec un lien</small></button>
       <button id="local" class="btn">Jouer en local<small>À deux sur cet appareil, chacun son tour</small></button>
+      <button id="gallery-open" class="btn">Voir les combats</button>
     </div>
     <fieldset class="colors">
       <legend>En ligne, je joue</legend>
@@ -68,6 +69,26 @@
         <button id="recenter" class="icon" aria-label="Recentrer la vue">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.5"/></svg>
         </button>
+      </div>
+    </footer>
+  </section>
+
+  <section id="gallery" class="game" aria-label="Voir les combats">
+    <header id="gallery-top" class="bar">
+      <button id="gallery-close" class="icon" aria-label="Retour à l’accueil">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="who"><strong>Les combats</strong><span class="hint">Touchez l’échiquier pour accélérer</span></div>
+    </header>
+    <footer id="gallery-bottom" class="dock">
+      <div class="targets-row">
+        <span id="gallery-label">Cible</span>
+        <div id="gallery-targets" class="targets" role="radiogroup" aria-labelledby="gallery-label"></div>
+      </div>
+      <div id="gallery-attacks" class="attacks"></div>
+      <div class="pair">
+        <button id="gallery-swap" class="btn">Changer de camp</button>
+        <button id="gallery-all" class="btn primary">Tout enchaîner</button>
       </div>
     </footer>
   </section>
@@ -138,7 +159,7 @@
     addEventListener('error', async () => {
       if (window.started || sessionStorage.getItem('echecs-voix:refreshed')) return;
       sessionStorage.setItem('echecs-voix:refreshed', '1');
-      const names = ['main', 'audio', 'clock', 'fight', 'fx', 'match', 'net', 'parser', 'pieces', 'shatter', 'stage', 'store', 'voice'];
+      const names = ['main', 'audio', 'clock', 'fight', 'fx', 'gallery', 'match', 'net', 'parser', 'pieces', 'shatter', 'stage', 'store', 'voice'];
       const files = [...names.map((n) => `js/${n}.js`), 'vendor/three.js', 'vendor/chess.js', 'css/style.css'];
       await Promise.allSettled(files.map((f) => fetch(f, { cache: 'reload' })));
       location.reload();
