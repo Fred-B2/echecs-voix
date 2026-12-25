@@ -1,7 +1,10 @@
-// Chorégraphie des prises : épée pour la plupart, coup de sabot pour le cavalier, boulet de canon pour la tour.
-import { Group, Mesh, Vector3 } from '../vendor/three.js';
+// Chorégraphie des prises : épée, coup de sabot du cavalier, boulet de canon de la tour, couronne boomerang du roi.
+import { CubicBezierCurve3, Group, Mesh, Object3D, QuadraticBezierCurve3, Vector3 } from '../vendor/three.js';
 import { ease } from './clock.js';
-import { CANNONBALL, HEIGHT, makeCannon, makeCannonball, makeHatch, makeLeg, makeWeapon, pieceGeometry } from './pieces.js';
+import {
+  CANNONBALL, CROWN_Y, HEIGHT, bareKingGeometry, crownGeometry, gauntlet, makeCannon, makeCannonball, makeHatch, makeLeg,
+  makeWeapon, pieceGeometry,
+} from './pieces.js';
 import { shatter } from './shatter.js';
 
 const UP = new Vector3(0, 1, 0);
@@ -11,7 +14,6 @@ const SWORD = {
   p: { from: [-0.6, -0.9], hit: [1.35, -0.05], to: [2.0, 0.7], cut: 0.6 },
   b: { from: [0.35, -1.7], hit: [1.35, -0.05], to: [1.75, 1.0], cut: 0.8 },
   q: { from: [1.5, -1.5], hit: [1.5, 0.1], to: [1.5, 0.5], cut: 1, spin: true },
-  k: { from: [-1.5, 0.15], hit: [1.3, 0.25], to: [1.95, 0.3], cut: 0.15, heavy: true },
 };
 
 const turn = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -35,7 +37,7 @@ export async function fight(stage, attacker, victim) {
     facing: turn(a.rotation.y, Math.atan2(dir.x, dir.z)),
     victimHeight: HEIGHT[victim.type],
   };
-  const attack = { n: hoofAttack, r: cannonAttack }[attacker.type] || swordAttack;
+  const attack = { n: hoofAttack, r: cannonAttack, k: crownAttack }[attacker.type] || swordAttack;
   await attack(duel);
 }
 
@@ -99,7 +101,7 @@ async function breakVictim({ stage, victim, v, target, dir, side, victimHeight }
   fx.spark(center, dir, victim.color === 'w' ? 0xffe2b0 : 0xff7a4a, 26, 2);
 }
 
-// ---------- Pion, fou, dame, roi : l'épée ----------
+// ---------- Pion, fou, dame : l'épée ----------
 
 async function swordAttack(duel) {
   const { stage, attacker, victim, a, start, target, dir, side, facing, victimHeight } = duel;
@@ -133,13 +135,13 @@ async function swordAttack(duel) {
   });
 
   flinch(duel);
-  await clock.tween(style.heavy ? 0.42 : 0.28, (k) => {
+  await clock.tween(0.28, (k) => {
     blend(rest, style.from)(k);
     a.rotation.x = -0.16 * k;
   }, ease.out);
   await clock.wait(0.07);
 
-  sound.swing(style.heavy);
+  sound.swing(false);
   fx.follow(weapon);
   await clock.tween(style.spin ? 0.3 : 0.12, (k) => {
     blend(style.from, style.hit)(k);
@@ -149,10 +151,10 @@ async function swordAttack(duel) {
   if (style.spin) a.rotation.y = facing;
 
   const impact = target.clone().addScaledVector(dir, -0.16).setY(victimHeight * 0.58);
-  sound.hit(style.heavy);
-  fx.spark(impact, side, 0xffb65c, style.heavy ? 60 : 38, style.heavy ? 4 : 3.2);
+  sound.hit(false);
+  fx.spark(impact, side, 0xffb65c, 38, 3.2);
   stage.flash(impact);
-  stage.shake(style.heavy ? 0.11 : 0.06);
+  stage.shake(0.06);
   await breakVictim(duel, {
     cut: style.cut,
     follow: () => clock.tween(0.16, blend(style.hit, style.to), ease.out).then(() => fx.follow(null)),
@@ -334,6 +336,116 @@ async function cannonAttack(duel) {
   await clock.tween(0.16, (k) => hatch.userData.open(1 - k));
   await clock.tween(0.12, (k) => hatch.scale.set(1, 1, visible(1 - k)));
   a.remove(cannon, hatch);
+  a.rotation.x = 0;
+  camera.release();
+}
+
+// ---------- Roi : sa couronne part en boomerang et revient sur sa tête ----------
+
+async function crownAttack(duel) {
+  const { stage, attacker, victim, a, start, target, dir, side, facing, victimHeight } = duel;
+  const { clock, fx, sound } = stage;
+  const camera = stage.combatCamera(target, dir, HEIGHT.k, [attacker, victim]);
+  const hand = side.dot(camera.position) > 0 ? 1 : -1; // main du côté de la caméra
+
+  // Le roi se retrouve tête nue ; sa couronne devient un objet à part.
+  a.geometry = bareKingGeometry();
+  const crown = new Mesh(crownGeometry(), attacker.materials);
+  crown.castShadow = true;
+  crown.position.y = CROWN_Y;
+  const glove = gauntlet();
+  glove.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  glove.scale.setScalar(0.001);
+  a.add(crown, glove);
+
+  faceOff(duel);
+  await clock.wait(0.35);
+
+  // La main vient saisir la couronne, puis l'arme en arrière.
+  const reach = new Vector3(hand * 0.42, 0.85, 0.1);
+  const grip = new Vector3(hand * 0.27, CROWN_Y, 0);
+  const cocked = new Vector3(hand * 0.52, CROWN_Y + 0.02, -0.28);
+  const thrown = new Vector3(hand * 0.3, CROWN_Y - 0.12, 0.42);
+  await clock.tween(0.3, (k) => { glove.scale.setScalar(visible(Math.min(1, k * 1.8) * 1.35)); glove.position.lerpVectors(reach, grip, k); }, ease.out);
+  sound.draw();
+  const hold = new Vector3(-hand * 0.27, 0, 0);
+  const carry = (from, to) => (k) => {
+    glove.position.lerpVectors(from, to, k);
+    crown.position.copy(glove.position).add(hold);
+  };
+  flinch(duel);
+  await clock.tween(0.42, (k) => {
+    carry(grip, cocked)(k);
+    crown.position.y += Math.sin(k * Math.PI) * 0.26; // passe au-dessus de la tête
+    glove.position.y = crown.position.y;
+    a.rotation.x = -0.15 * k;
+    a.rotation.y = facing - hand * 0.5 * k;
+  });
+  await clock.wait(0.1);
+  sound.swing(true);
+  await clock.tween(0.12, (k) => {
+    carry(cocked, thrown)(k);
+    a.rotation.x = lerp(-0.15, 0.16, k);
+    a.rotation.y = facing - hand * 0.5 * (1 - k);
+  }, ease.in);
+
+  // Vol : une boucle, de la main à la cible, puis derrière elle et retour par l'autre côté.
+  stage.scene.attach(crown);
+  const wake = new Object3D(); // largeur de la traînée
+  wake.rotation.z = Math.PI / 2;
+  wake.userData = { base: -0.5, tip: 0.24 };
+  const disc = new Group();
+  fx.held.add(disc);
+  disc.position.copy(crown.position);
+  disc.rotation.order = 'YXZ';
+  disc.rotation.y = facing;
+  crown.position.set(0, 0, 0);
+  crown.rotation.set(0, 0, 0);
+  disc.add(crown, wake);
+  const near = side.clone().multiplyScalar(hand);
+  const point = (along, across, y) => target.clone().addScaledVector(dir, along).addScaledVector(near, across).setY(y);
+  const from = disc.position.clone();
+  const impact = point(-0.12, 0, victimHeight * 0.56);
+  const home = start.clone().setY(CROWN_Y);
+  const out = new QuadraticBezierCurve3(from, point(-0.65, 0.55, (from.y + impact.y) / 2 + 0.05), impact);
+  const back = new CubicBezierCurve3(impact, point(1.9, -0.5, impact.y + 0.1), point(0.5, -2.1, CROWN_Y + 0.1), home.clone().setY(CROWN_Y + 0.24));
+  let spin = 0;
+  const fly = (curve, turns, lean) => {
+    const first = spin;
+    return (k) => {
+      curve.getPoint(k, disc.position);
+      spin = first + turns * Math.PI * 2 * k;
+      crown.rotation.y = spin;
+      disc.rotation.z = hand * lean(k);
+    };
+  };
+
+  fx.follow(wake, [0.75, 0.5, 0.16]);
+  sound.whirl(1);
+  clock.tween(0.25, (k) => { glove.scale.setScalar(visible((1 - k) * 1.35)); a.rotation.x = 0.16 * (1 - k); });
+  await clock.tween(0.26, fly(out, 2, (k) => 0.35 * k), ease.linear);
+
+  sound.hit(false);
+  fx.spark(impact, near, 0xffcf6a, 46, 3.4);
+  stage.flash(impact);
+  stage.shake(0.07);
+  const comeback = clock.tween(0.95, fly(back, 6, (k) => 0.35 * (1 - k)), ease.linear);
+  await Promise.all([comeback, breakVictim(duel, { cut: 0.97, push: 1.1 })]);
+  fx.follow(null);
+
+  // Elle retombe bien droite sur la tête du roi.
+  const top = disc.position.y;
+  await clock.tween(0.16, (k) => { disc.position.y = lerp(top, CROWN_Y, k); }, ease.in);
+  sound.ding();
+  fx.spark(home, UP, 0xffe09a, 14, 1.2);
+  fx.held.remove(disc);
+  a.remove(glove);
+  a.geometry = pieceGeometry('k');
+  await clock.tween(0.26, (k) => {
+    const squash = Math.sin(k * Math.PI) * 0.05;
+    a.scale.set(1 + squash, 1 - squash, 1 + squash);
+  });
+  a.scale.setScalar(1);
   a.rotation.x = 0;
   camera.release();
 }

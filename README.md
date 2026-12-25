@@ -1,6 +1,6 @@
 # Échecs voix
 
-Jeu d'échecs en 3D, à deux en ligne, à la voix ou au doigt. À chaque prise, l'attaquant frappe et brise réellement la pièce adverse : à l'épée, d'un coup de sabot pour le cavalier, au canon pour la tour.
+Jeu d'échecs en 3D, à deux en ligne, à la voix ou au doigt. À chaque prise, l'attaquant frappe et brise réellement la pièce adverse : à l'épée, d'un coup de sabot pour le cavalier, au canon pour la tour, d'un lancer de couronne pour le roi.
 
 **Jouer : https://fred-b2.github.io/echecs-voix/**
 

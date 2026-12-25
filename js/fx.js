@@ -1,6 +1,6 @@
 // Éclats, étincelles et traînée de lame.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
   Points, PointsMaterial, Quaternion, Sprite, SpriteMaterial, Vector3,
 } from '../vendor/three.js';
 
@@ -15,6 +15,8 @@ export class Effects {
     this.shards = [];
     this.sparks = [];
     this.puffs = [];
+    this.held = new Group(); // objets de combat posés dans la scène, effacés avec le reste
+    scene.add(this.held);
 
     const dot = document.createElement('canvas');
     dot.width = dot.height = 32;
@@ -57,7 +59,10 @@ export class Effects {
   get active() { return this.shards.length > 0 || this.sparks.length > 0 || this.puffs.length > 0 || this.samples.length > 0; }
 
   /** Suit la lame tant que weapon est défini ; la traînée s'efface ensuite d'elle-même. */
-  follow(weapon) { this.weapon = weapon; }
+  follow(weapon, tint = [0.42, 0.5, 0.58]) {
+    this.weapon = weapon;
+    if (weapon) this.tint = tint;
+  }
 
   spark(origin, dir, color, count = 34, force = 3.2) {
     for (let i = 0; i < count && this.sparks.length < MAX; i++) {
@@ -99,6 +104,7 @@ export class Effects {
     this.puffs = [];
     this.samples = [];
     this.weapon = null;
+    this.held.clear();
     this.points.visible = this.trail.visible = false;
   }
 
@@ -192,8 +198,9 @@ export class Effects {
       const k = (1 - s.age / 0.16) ** 2;
       pos.setXYZ(i * 2, s.a.x, s.a.y, s.a.z);
       pos.setXYZ(i * 2 + 1, s.b.x, s.b.y, s.b.z);
-      col.setXYZ(i * 2, 0.05 * k, 0.07 * k, 0.09 * k);
-      col.setXYZ(i * 2 + 1, 0.42 * k, 0.5 * k, 0.58 * k);
+      const [r, g, b] = this.tint;
+      col.setXYZ(i * 2, 0.13 * r * k, 0.13 * g * k, 0.13 * b * k);
+      col.setXYZ(i * 2 + 1, r * k, g * k, b * k);
     });
     this.trail.geometry.setDrawRange(0, Math.max(0, this.samples.length - 1) * 6);
     this.trail.visible = this.samples.length > 1;

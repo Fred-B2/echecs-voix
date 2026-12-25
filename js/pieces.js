@@ -118,6 +118,21 @@ function assemble(parts) {
   return out;
 }
 
+/** Couronne du roi, centrée sur son bandeau : elle peut quitter sa tête (voir l'attaque du roi). */
+export const CROWN_Y = 1.265;
+function crownParts() {
+  const band = [[0.198, -0.035], [0.236, -0.035], [0.242, 0], [0.236, 0.035], [0.198, 0.035], [0.198, -0.035]];
+  const parts = [new LatheGeometry(band.map(([r, y]) => new Vector2(r, y)), 40)];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const at = (r, y) => [Math.sin(a) * r, y, Math.cos(a) * r];
+    parts.push(place(new ConeGeometry(0.036, 0.115, 10), { at: at(0.219, 0.085) }), ball(0.021, at(0.219, 0.145)));
+  }
+  for (const turn of [0, Math.PI / 2]) parts.push(place(new TorusGeometry(0.205, 0.015, 8, 28, Math.PI), { rot: [0, turn, 0] }));
+  parts.push(ball(0.034, [0, 0.215, 0]), place(new BoxGeometry(0.046, 0.17, 0.042), { at: [0, 0.3, 0] }), place(new BoxGeometry(0.135, 0.046, 0.042), { at: [0, 0.32, 0] }));
+  return parts.map((g) => [g, TRIM]);
+}
+
 const builders = {
   p(R) {
     const neck = 0.095;
@@ -190,13 +205,10 @@ const builders = {
         foot(p, R, neck, 0.9);
         p.bezierCurveTo(neck + 0.01, 1.02, 0.17, 1.14, 0.225, 1.24);
         p.quadraticCurveTo(0.225, 1.28, 0.19, 1.29);
-        p.quadraticCurveTo(0.1, 1.37, 0, 1.39);
+        p.quadraticCurveTo(0.1, 1.38, 0, 1.4);
       }), BODY],
       [ring(0.16, 0.905, 0.048, 0.5), TRIM],
       [ring(0.135, 0.985, 0.028, 0.7), TRIM],
-      [ring(0.222, 1.25, 0.022, 1), TRIM],
-      [place(new BoxGeometry(0.055, 0.25, 0.05), { at: [0, 1.495, 0] }), TRIM],
-      [place(new BoxGeometry(0.18, 0.055, 0.05), { at: [0, 1.53, 0] }), TRIM],
     ];
   },
   n(R) {
@@ -229,12 +241,15 @@ const builders = {
 };
 
 const cache = {};
+const plain = (type) => [...builders[type](RADIUS[type]), [ring(RADIUS[type] * 0.87, 0.115, 0.022, 0.8), TRIM]];
+
 export function pieceGeometry(type) {
-  if (!cache[type]) {
-    cache[type] = assemble([...builders[type](RADIUS[type]), [ring(RADIUS[type] * 0.87, 0.115, 0.022, 0.8), TRIM]]);
-  }
+  cache[type] ??= assemble(type === 'k' ? [...plain('k'), ...crownParts().map(([g, m]) => [place(g, { at: [0, CROWN_Y, 0] }), m])] : plain(type));
   return cache[type];
 }
+/** Le roi tête nue, et sa couronne seule. */
+export const bareKingGeometry = () => (cache.bare ??= assemble(plain('k')));
+export const crownGeometry = () => (cache.crown ??= assemble(crownParts()));
 
 // ---------- Armes ----------
 
@@ -272,8 +287,8 @@ function sword({ length, width, guard }) {
   return g;
 }
 
-/** Gantelet qui tient l'arme. */
-function gauntlet() {
+/** Gantelet qui tient l'arme ou la couronne. */
+export function gauntlet() {
   const g = new Group();
   const palm = new Mesh(new BoxGeometry(0.075, 0.085, 0.09), iron);
   palm.position.set(0.015, -0.045, 0);
@@ -299,7 +314,6 @@ export function makeWeapon(type) {
     p: () => sword({ length: 0.5, width: 0.034, guard: 0.13 }),
     b: () => sword({ length: 0.68, width: 0.03, guard: 0.17 }),
     q: () => sword({ length: 0.72, width: 0.024, guard: 0.15 }),
-    k: () => sword({ length: 0.95, width: 0.052, guard: 0.26 }),
   }[type]();
   g.add(tool, gauntlet());
   g.userData = tool.userData;
