@@ -241,6 +241,7 @@ export function pieceGeometry(type) {
 const steel = new MeshStandardMaterial({ color: 0xdfe6ea, metalness: 0.95, roughness: 0.18 });
 const iron = new MeshStandardMaterial({ color: 0x6d7478, metalness: 0.85, roughness: 0.42 });
 const gold = new MeshStandardMaterial({ color: 0xd9a441, metalness: 0.95, roughness: 0.28 });
+const soot = new MeshStandardMaterial({ color: 0x080706, roughness: 1 });
 const leather = new MeshStandardMaterial({ color: 0x5a2f22, roughness: 0.8 });
 
 function blade(length, width) {
@@ -344,6 +345,35 @@ export function makeCannon() {
     g.add(band);
   }
   g.userData = { muzzle: 0.4 };
+  return shadowed(g);
+}
+
+/** Trappe blindée dans le torse de la tour. open(k) écarte les deux volets, de 0 (fermée) à 1 (ouverte). */
+export function makeHatch() {
+  const g = new Group();
+  const R = 0.158;
+  const sleeve = new Mesh(new CylinderGeometry(R, R, 0.16, 30, 1, true).rotateX(Math.PI / 2), iron);
+  sleeve.position.z = 0.13;
+  const rim = new Mesh(new TorusGeometry(R, 0.02, 10, 34), gold);
+  rim.position.z = 0.21;
+  const hollow = new Mesh(new CylinderGeometry(R, R, 0.01, 30).rotateX(Math.PI / 2), soot);
+  hollow.position.z = 0.2;
+  g.add(sleeve, rim, hollow);
+  const hinges = [-1, 1].map((x) => {
+    const hinge = new Group();
+    hinge.position.set(x * R, 0, 0.215);
+    const half = new Shape();
+    half.absarc(0, 0, R * 0.97, Math.PI / 2, -Math.PI / 2, x > 0);
+    half.closePath();
+    const door = new Mesh(new ExtrudeGeometry(half, { depth: 0.016, bevelEnabled: false, curveSegments: 14 }), iron);
+    door.position.x = -x * R;
+    const stud = new Mesh(new SphereGeometry(0.017, 12, 8), gold);
+    stud.position.set(-x * (R - 0.035), 0, 0.02);
+    hinge.add(door, stud);
+    g.add(hinge);
+    return { hinge, x };
+  });
+  g.userData.open = (k) => { for (const { hinge, x } of hinges) hinge.rotation.y = x * k * 2.1; };
   return shadowed(g);
 }
 

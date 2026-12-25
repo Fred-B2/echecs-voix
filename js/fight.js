@@ -1,7 +1,7 @@
 // Chorégraphie des prises : épée pour la plupart, coup de sabot pour le cavalier, boulet de canon pour la tour.
 import { Group, Mesh, Vector3 } from '../vendor/three.js';
 import { ease } from './clock.js';
-import { CANNONBALL, HEIGHT, makeCannon, makeCannonball, makeLeg, makeWeapon, pieceGeometry } from './pieces.js';
+import { CANNONBALL, HEIGHT, makeCannon, makeCannonball, makeHatch, makeLeg, makeWeapon, pieceGeometry } from './pieces.js';
 import { shatter } from './shatter.js';
 
 const UP = new Vector3(0, 1, 0);
@@ -261,15 +261,24 @@ async function cannonAttack(duel) {
   const size = 1.25;
   const muzzle = cannon.userData.muzzle * size;
   const brace = start.clone().addScaledVector(dir, -0.13); // la tour s'arc-boute avant de tirer
-  const height = 0.46;
+  const height = 0.41; // le milieu du torse, sous la collerette
   cannon.position.set(0, height, 0);
-  cannon.scale.setScalar(0.001);
-  a.add(cannon);
+  cannon.scale.set(size, size, 0.001);
+  cannon.visible = false;
+  const hatch = makeHatch();
+  hatch.position.y = height;
+  hatch.scale.setScalar(0.001);
+  a.add(cannon, hatch);
 
   faceOff(duel);
-  await clock.wait(0.35);
+  await clock.wait(0.3);
+  // Le torse s'ouvre, puis le canon en sort.
+  await clock.tween(0.22, (k) => { hatch.scale.set(1, 1, visible(k)); }, ease.out);
   sound.move();
-  await clock.tween(0.4, (k) => { cannon.scale.setScalar(visible(Math.min(1, k * 1.6) * size)); cannon.position.z = 0.2 * k; a.position.lerpVectors(start, brace, k); }, ease.back);
+  await clock.tween(0.26, (k) => hatch.userData.open(k));
+  cannon.visible = true;
+  sound.move();
+  await clock.tween(0.42, (k) => { cannon.scale.z = visible(k * size); cannon.position.z = 0.2 * k; a.position.lerpVectors(start, brace, k); }, ease.back);
 
   // La mèche brûle.
   const fuseAt = brace.clone().addScaledVector(dir, 0.22).setY(height + 0.16);
@@ -320,8 +329,11 @@ async function cannonAttack(duel) {
   flying.free = true;
 
   await clock.wait(0.45);
-  await clock.tween(0.25, (k) => { cannon.position.z = 0.2 * (1 - k); cannon.scale.setScalar(visible((1 - k) * size)); });
-  a.remove(cannon);
+  await clock.tween(0.25, (k) => { cannon.position.z = 0.2 * (1 - k); cannon.scale.z = visible((1 - k) * size); });
+  cannon.visible = false;
+  await clock.tween(0.16, (k) => hatch.userData.open(1 - k));
+  await clock.tween(0.12, (k) => hatch.scale.set(1, 1, visible(1 - k)));
+  a.remove(cannon, hatch);
   a.rotation.x = 0;
   camera.release();
 }
