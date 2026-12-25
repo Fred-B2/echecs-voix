@@ -6,7 +6,7 @@ export {
   ExtrudeGeometry, Group, HemisphereLight, InstancedMesh, LatheGeometry, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PMREMGenerator, Path, PCFShadowMap, PerspectiveCamera, Plane,
   PlaneGeometry, PointLight, Points, PointsMaterial, Quaternion, Raycaster, RingGeometry, SRGBColorSpace,
-  ACESFilmicToneMapping, Scene, Shape, SphereGeometry, TorusGeometry, Vector2, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, Scene, Shape, SphereGeometry, Spherical, TorusGeometry, Vector2, Vector3, WebGLRenderer,
   Euler, Matrix4, CatmullRomCurve3, Fog,
 } from 'three';
 export { OrbitControls } from 'three/addons/controls/OrbitControls.js';

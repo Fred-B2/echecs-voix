@@ -6,10 +6,14 @@ Jeu d'échecs en 3D, à deux en ligne, à la voix ou au doigt. À chaque prise, 
 
 ## Jouer en ligne
 
-1. « Inviter un ami », puis envoyer le lien.
+1. « Jouer en ligne », puis envoyer le lien.
 2. Revenir sur la page et la garder ouverte : votre ami rejoint la partie en ouvrant le lien.
 
 Chaque appareil garde la partie en mémoire. Après une coupure, rouvrir le même lien suffit, dès que les deux joueurs sont de nouveau sur la page.
+
+## Jouer en local
+
+« Jouer en local » : deux joueurs sur le même appareil, chacun son tour, sans adversaire en ligne. L'échiquier se tourne vers celui qui doit jouer (réglable dans le menu).
 
 ## Dicter un coup
 

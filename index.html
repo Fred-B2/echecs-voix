@@ -20,11 +20,11 @@
     <p class="lead">Dites votre coup, vos pièces se battent.</p>
     <div class="actions">
       <button id="resume" class="btn primary" hidden>Reprendre la partie en cours</button>
-      <button id="invite" class="btn primary">Inviter un ami</button>
-      <button id="local" class="btn">Jouer à deux sur cet écran</button>
+      <button id="invite" class="btn primary">Jouer en ligne<small>Invitez un ami avec un lien</small></button>
+      <button id="local" class="btn">Jouer en local<small>À deux sur cet appareil, chacun son tour</small></button>
     </div>
     <fieldset class="colors">
-      <legend>Avec un ami, je joue</legend>
+      <legend>En ligne, je joue</legend>
       <label><input type="radio" name="color" value="w" checked><span>les blancs</span></label>
       <label><input type="radio" name="color" value="b"><span>les noirs</span></label>
       <label><input type="radio" name="color" value="?"><span>au hasard</span></label>
@@ -106,6 +106,7 @@
       <label><input type="checkbox" id="opt-sound" checked> Bruitages</label>
       <label><input type="checkbox" id="opt-speak" checked> Annoncer les coups à voix haute</label>
       <label><input type="checkbox" id="opt-camera" checked> Gros plan sur les combats</label>
+      <label id="row-turn"><input type="checkbox" id="opt-turn" checked> Tourner l’échiquier à chaque tour</label>
     </div>
     <details>
       <summary>Comment dicter un coup</summary>

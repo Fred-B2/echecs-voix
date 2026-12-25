@@ -2,7 +2,7 @@
 import {
   ACESFilmicToneMapping, CanvasTexture, CircleGeometry, Color, DirectionalLight, Group, HemisphereLight, BoxGeometry,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, OrbitControls, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry,
-  PMREMGenerator, PointLight, Raycaster, RingGeometry, RoomEnvironment, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  PMREMGenerator, PointLight, Raycaster, RingGeometry, RoomEnvironment, Scene, Spherical, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from '../vendor/three.js';
 import { Clock, ease } from './clock.js';
 import { Effects } from './fx.js';
@@ -335,6 +335,7 @@ export class Stage {
     if (this.inCombat) this.#endCombat(true);
     for (const p of this.pieces.values()) this.scene.remove(p.mesh);
     this.pieces.clear();
+    this.controls.enabled = true;
     for (const row of board) for (const cell of row) if (cell) this.addPiece(cell.type, cell.color, cell.square);
     this.dirty = true;
   }
@@ -499,6 +500,29 @@ export class Stage {
     if (this.inCombat) this.saved = null; else this.frameBoard();
   }
 
+  /** Fait pivoter la vue jusqu'au camp indiqué (partie sur un même écran). */
+  async turnTo(color) {
+    if (color === this.orientation) return;
+    if (this.inCombat) await this.returning; // laisse le gros plan se terminer
+    this.orientation = color;
+    this.showNames(this.names.visible);
+    const { position, target } = this.#homePose();
+    const from = new Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    const to = new Spherical().setFromVector3(position.clone().sub(target));
+    if (to.theta <= from.theta) to.theta += Math.PI * 2;
+    const start = this.controls.target.clone();
+    const now = new Spherical();
+    this.controls.enabled = false;
+    await this.clock.tween(1, (k) => {
+      now.set(from.radius + (to.radius - from.radius) * k, from.phi + (to.phi - from.phi) * k, from.theta + (to.theta - from.theta) * k);
+      this.controls.target.lerpVectors(start, target, k);
+      this.camera.position.setFromSpherical(now).add(this.controls.target);
+      this.camera.lookAt(this.controls.target);
+    });
+    this.controls.enabled = true;
+    this.frameBoard();
+  }
+
   setDemo(on) {
     this.controls.autoRotate = on;
     this.controls.autoRotateSpeed = 0.55;
@@ -541,7 +565,7 @@ export class Stage {
       this.controls.target.copy(to.target);
       done();
     } else {
-      this.#fly(to.position, to.target, 0.65).then(done);
+      this.returning = this.#fly(to.position, to.target, 0.65).then(done);
     }
   }
 

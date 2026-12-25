@@ -10,7 +10,7 @@ import { Voice } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const settings = { sound: true, speak: true, camera: !calm, ...store.read('settings', {}) };
+const settings = { sound: true, speak: true, camera: !calm, turn: true, ...store.read('settings', {}) };
 
 const sound = new Sound();
 let stage;
@@ -35,8 +35,11 @@ const clientId = store.read('client') || store.write('client', makeCode());
 
 // ---------- Déroulement ----------
 
-const myTurn = () => Boolean(game.match) && !game.match.finished && !game.queue.length && (game.mode === 'local' || (game.mode === 'online' && game.match.turn === game.me));
+const myTurn = () => Boolean(game.match) && !game.match.finished && !game.running && (game.mode === 'local' || (game.mode === 'online' && game.match.turn === game.me));
 const legalMoves = (square) => game.match.chess.moves({ verbose: true, ...(square && { square }) });
+
+/** Camp affiché en bas : le mien en ligne ; sur un même écran, celui du joueur dont c'est le tour. */
+const viewSide = () => game.me || (settings.turn && !game.match.result ? game.match.turn : stage.orientation);
 
 function save() {
   if (!game.match) return;
@@ -54,7 +57,7 @@ function setMatch(match) {
   game.offered = null;
   game.endShown = false;
   cancelPending();
-  stage.setOrientation(game.me || 'w');
+  stage.setOrientation(viewSide());
   snap();
   save();
 }
@@ -96,6 +99,10 @@ async function pump() {
     game.queue.shift();
   }
   stage.clock.speed = 1;
+  if (viewSide() !== stage.orientation) {
+    if (calm) stage.setOrientation(viewSide()); else await stage.turnTo(viewSide());
+    if (epoch !== game.epoch) return;
+  }
   game.running = false;
   if (game.match.chess.isCheck() && !game.match.finished) sound.check();
   refresh();
@@ -152,7 +159,7 @@ function refresh(options = {}) {
   else status = match.turn === game.me ? 'À vous de jouer' : 'Votre adversaire réfléchit…';
   if (king && !match.finished) status = `Échec ! ${status}`;
   $('status').textContent = status;
-  $('opponent').textContent = online ? `Adversaire (${COLOR[other(game.me)]})` : 'Partie sur cet écran';
+  $('opponent').textContent = online ? `Adversaire (${COLOR[other(game.me)]})` : 'Partie locale';
 
   const items = [];
   for (let i = 0; i < history.length; i += 2) {
@@ -163,7 +170,7 @@ function refresh(options = {}) {
   $('moves').replaceChildren(...items);
   $('moves').scrollLeft = $('moves').scrollWidth;
 
-  const bottom = game.me || 'w';
+  const bottom = game.me || stage.orientation;
   const shown = settled ? history : history.slice(0, -game.queue.length);
   drawTaken($('taken-bottom'), shown, bottom);
   drawTaken($('taken-top'), shown, other(bottom));
@@ -171,6 +178,7 @@ function refresh(options = {}) {
   $('mic').disabled = !Voice.supported || (!myTurn() && !voice.listening);
   $('typed').querySelector('button').disabled = !myTurn();
   $('menu-share').hidden = !online;
+  $('row-turn').hidden = online;
   $('menu-draw').hidden = $('menu-resign').hidden = match.finished;
   $('menu-draw').textContent = online ? 'Proposer la nulle' : 'Déclarer la nulle';
   $('menu-draw').disabled = online && !game.link?.live;
@@ -543,6 +551,7 @@ async function demo() {
 function startLocal(match = null) {
   leave();
   game.mode = 'local';
+  stage.setOrientation('w');
   showScreen('game');
   setMatch(match || new Match());
 }
@@ -582,7 +591,7 @@ function applySettings() {
   stage.cinematic = settings.camera;
   store.write('settings', settings);
 }
-for (const key of ['sound', 'speak', 'camera']) {
+for (const key of ['sound', 'speak', 'camera', 'turn']) {
   const box = $(`opt-${key}`);
   box.checked = settings[key];
   box.onchange = () => { settings[key] = box.checked; applySettings(); };
