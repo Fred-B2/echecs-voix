@@ -92,6 +92,28 @@ export class Sound {
     [1568, 2637, 3951].forEach((f, i) => this.tone(f, { dur: 0.8 - i * 0.2, gain: 0.11 / (i + 1) }));
   }
 
+  /** Lames de l'éventail qui se déploient. */
+  fan() {
+    if (!this.ready) return;
+    for (let i = 0; i < 9; i++) {
+      this.noise({ at: i * 0.022, dur: 0.035, gain: 0.3, from: 2600 + i * 420, q: 5 });
+      this.tone(2300 + i * 170, { at: i * 0.022, dur: 0.12, gain: 0.03 });
+    }
+  }
+
+  /** Corde d'arbalète : cran d'armement, puis détente. */
+  cock() {
+    if (!this.ready) return;
+    for (const at of [0, 0.09, 0.18]) this.noise({ at, dur: 0.03, gain: 0.35, from: 1500, q: 4 });
+  }
+
+  twang() {
+    if (!this.ready) return;
+    this.tone(210, { dur: 0.35, gain: 0.45, type: 'triangle', to: 150 });
+    this.noise({ dur: 0.06, gain: 0.5, from: 1900 });
+    this.noise({ at: 0.02, dur: 0.22, gain: 0.25, from: 3200, to: 1200, q: 2 });
+  }
+
   /** Choc sourd, sans métal : sabot ou boulet. */
   thud() {
     if (!this.ready) return;

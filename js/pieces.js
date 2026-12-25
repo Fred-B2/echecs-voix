@@ -2,7 +2,7 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry,
   Euler, ExtrudeGeometry, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Path, Quaternion, Shape,
-  SphereGeometry, TorusGeometry, Vector2, Vector3, toCreasedNormals,
+  SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, toCreasedNormals,
 } from '../vendor/three.js';
 
 export const HEIGHT = { p: 0.8, r: 0.96, n: 1.14, b: 1.2, q: 1.42, k: 1.62 };
@@ -257,6 +257,9 @@ const steel = new MeshStandardMaterial({ color: 0xdfe6ea, metalness: 0.95, rough
 const iron = new MeshStandardMaterial({ color: 0x6d7478, metalness: 0.85, roughness: 0.42 });
 const gold = new MeshStandardMaterial({ color: 0xd9a441, metalness: 0.95, roughness: 0.28 });
 const soot = new MeshStandardMaterial({ color: 0x080706, roughness: 1 });
+const wood = new MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.6 });
+const feather = new MeshStandardMaterial({ color: 0xb8322a, roughness: 0.8 });
+const cord = new MeshStandardMaterial({ color: 0xe9dcc0, roughness: 0.9 });
 const leather = new MeshStandardMaterial({ color: 0x5a2f22, roughness: 0.8 });
 
 function blade(length, width) {
@@ -308,15 +311,104 @@ export function gauntlet() {
 
 const shadowed = (group) => { group.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return group; };
 
-export function makeWeapon(type) {
+/** L'épée courte du pion, tenue par un gantelet. */
+export function makeSword() {
   const g = new Group();
-  const tool = {
-    p: () => sword({ length: 0.5, width: 0.034, guard: 0.13 }),
-    b: () => sword({ length: 0.68, width: 0.03, guard: 0.17 }),
-    q: () => sword({ length: 0.72, width: 0.024, guard: 0.15 }),
-  }[type]();
+  const tool = sword({ length: 0.5, width: 0.034, guard: 0.13 });
   g.add(tool, gauntlet());
   g.userData = tool.userData;
+  return shadowed(g);
+}
+
+/** Éclat d'acier effilé le long de +y, pour les lames de l'éventail et la pointe du carreau. */
+function plate(length, foot, tip, material) {
+  const s = new Shape();
+  s.moveTo(-foot, 0);
+  s.lineTo(-tip, length * 0.9);
+  s.lineTo(0, length);
+  s.lineTo(tip, length * 0.9);
+  s.lineTo(foot, 0);
+  s.closePath();
+  return new Mesh(new ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: false }), material);
+}
+
+/**
+ * Éventail d'acier de la dame, déployé dans le plan (x, y) autour de son rivet.
+ * open(k) : 0 = replié, 1 = ouvert.
+ */
+export function makeFan() {
+  const g = new Group();
+  const N = 11;
+  const blades = Array.from({ length: N }, (_, i) => {
+    const blade = new Group();
+    const steelPart = plate(0.46, 0.012, 0.052, steel);
+    const lacquer = plate(0.34, 0.008, 0.036, feather);
+    lacquer.scale.z = 2; // visible sur les deux faces
+    lacquer.position.set(0, 0.03, -0.003);
+    const line = new Mesh(new BoxGeometry(0.084, 0.012, 0.014), gold);
+    line.position.set(0, 0.385, 0.003);
+    blade.add(steelPart, lacquer, line);
+    blade.position.z = (i - N / 2) * 0.0035;
+    g.add(blade);
+    return blade;
+  });
+  const rivet = new Mesh(new CylinderGeometry(0.026, 0.026, 0.06, 16).rotateX(Math.PI / 2), gold);
+  g.add(rivet);
+  g.userData.open = (k) => blades.forEach((b, i) => { b.rotation.z = (i / (N - 1) - 0.5) * 2.5 * k; });
+  return shadowed(g);
+}
+
+/** Carreau d'arbalète, pointe vers +z, centré sur sa longueur. */
+export function makeBolt() {
+  const g = new Group();
+  const shaft = new Mesh(new CylinderGeometry(0.011, 0.011, 0.34, 8).rotateX(Math.PI / 2), wood);
+  const head = new Mesh(new ConeGeometry(0.027, 0.085, 8).rotateX(Math.PI / 2), steel);
+  head.position.z = 0.2;
+  g.add(shaft, head);
+  for (const turn of [0, 2.1, 4.2]) {
+    const vane = new Mesh(new BoxGeometry(0.004, 0.04, 0.09), feather);
+    vane.position.set(-Math.sin(turn) * 0.024, Math.cos(turn) * 0.024, -0.125);
+    vane.rotation.z = turn;
+    g.add(vane);
+  }
+  return shadowed(g);
+}
+
+/** Arbalète pointée vers +z. draw(k) : 1 = corde tendue, 0 = détendue. */
+export function makeCrossbow() {
+  const g = new Group();
+  const add = (geometry, material, x, y, z) => {
+    const m = new Mesh(geometry, material);
+    m.position.set(x, y, z);
+    g.add(m);
+    return m;
+  };
+  add(new BoxGeometry(0.05, 0.055, 0.56), wood, 0, 0, 0);
+  add(new BoxGeometry(0.056, 0.12, 0.15), wood, 0, -0.03, -0.3);
+  add(new BoxGeometry(0.058, 0.02, 0.4), gold, 0, 0.026, 0.05);
+  add(new TorusGeometry(0.036, 0.008, 6, 18, Math.PI).rotateY(Math.PI / 2), iron, 0, 0.0, 0.29).rotation.x = Math.PI / 2; // étrier
+  // L'arc : deux branches cintrées vers l'arrière.
+  const arc = new CatmullRomCurve3([[-0.3, 0.13], [-0.2, 0.2], [0, 0.245], [0.2, 0.2], [0.3, 0.13]].map(([x, z]) => new Vector3(x, 0.02, z)));
+  add(new TubeGeometry(arc, 28, 0.018, 8), steel, 0, 0, 0);
+  for (const x of [-0.3, 0.3]) add(new SphereGeometry(0.024, 10, 8), gold, x, 0.02, 0.13);
+  const cords = [-1, 1].map((x) => ({ x, mesh: add(new CylinderGeometry(0.005, 0.005, 1, 6).rotateX(Math.PI / 2), cord, 0, 0.042, 0) }));
+  g.userData.draw = (k) => {
+    const nut = new Vector3(0, 0.042, 0.12 - 0.22 * k);
+    for (const { x, mesh } of cords) {
+      const end = new Vector3(x * 0.3, 0.03, 0.13);
+      const along = nut.clone().sub(end);
+      mesh.position.copy(end).addScaledVector(along, 0.5);
+      mesh.scale.z = along.length();
+      mesh.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), along.normalize());
+    }
+  };
+  // Une main sur la détente, l'autre sous le fût.
+  const rear = gauntlet();
+  rear.position.set(0, -0.06, -0.14);
+  const front = gauntlet();
+  front.position.set(0, -0.045, 0.1);
+  front.rotation.z = 0.5;
+  g.add(rear, front);
   return shadowed(g);
 }
 

@@ -97,7 +97,7 @@ export class Effects {
   }
 
   clear() {
-    for (const s of this.shards) { this.scene.remove(s.mesh); s.mesh.geometry.dispose(); }
+    for (const s of this.shards) { this.scene.remove(s.mesh); s.mesh.geometry?.dispose(); }
     for (const p of this.puffs) this.#removePuff(p);
     this.shards = [];
     this.sparks = [];
@@ -139,7 +139,7 @@ export class Effects {
       if (s.life < 0.45) mesh.scale.setScalar(Math.max(0.001, s.life / 0.45));
       if (s.life > 0) return true;
       this.scene.remove(mesh);
-      mesh.geometry.dispose();
+      mesh.geometry?.dispose();
       return false;
     });
   }
