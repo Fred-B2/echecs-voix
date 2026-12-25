@@ -2,7 +2,7 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry,
   Euler, ExtrudeGeometry, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Path, Quaternion, Shape,
-  SphereGeometry, TorusGeometry, Vector3, toCreasedNormals,
+  SphereGeometry, TorusGeometry, Vector2, Vector3, toCreasedNormals,
 } from '../vendor/three.js';
 
 export const HEIGHT = { p: 0.8, r: 0.96, n: 1.14, b: 1.2, q: 1.42, k: 1.62 };
@@ -243,22 +243,21 @@ const iron = new MeshStandardMaterial({ color: 0x6d7478, metalness: 0.85, roughn
 const gold = new MeshStandardMaterial({ color: 0xd9a441, metalness: 0.95, roughness: 0.28 });
 const leather = new MeshStandardMaterial({ color: 0x5a2f22, roughness: 0.8 });
 
-function blade(length, width, curve = 0) {
+function blade(length, width) {
   const s = new Shape();
   s.moveTo(-width, 0);
-  s.quadraticCurveTo(-width + curve, length * 0.5, -width * 0.7 + curve * 2, length * 0.84);
-  s.lineTo(curve * 2.6, length);
-  s.lineTo(width * 0.7 + curve * 2, length * 0.84);
-  s.quadraticCurveTo(width + curve, length * 0.5, width, 0);
+  s.lineTo(-width * 0.7, length * 0.84);
+  s.lineTo(0, length);
+  s.lineTo(width * 0.7, length * 0.84);
   s.closePath();
   const g = new ExtrudeGeometry(s, { depth: 0.004, bevelEnabled: true, bevelThickness: 0.012, bevelSize: width * 0.55, bevelOffset: -width * 0.55, bevelSegments: 1, curveSegments: 10 });
   return new Mesh(g.translate(0, 0, -0.002), steel);
 }
 
 /** La lame suit +y, son tranchant ±x devient ±z après rotation : elle frappe vers l'avant. */
-function sword({ length, width, guard, curve = 0 }) {
+function sword({ length, width, guard }) {
   const g = new Group();
-  const b = blade(length, width, curve);
+  const b = blade(length, width);
   b.position.y = 0.05;
   const cross = new Mesh(new CapsuleGeometry(0.017, guard, 4, 10).rotateZ(Math.PI / 2), gold);
   cross.position.y = 0.045;
@@ -269,22 +268,6 @@ function sword({ length, width, guard, curve = 0 }) {
   g.add(b, cross, grip, pommel);
   g.rotation.y = Math.PI / 2;
   g.userData = { base: 0.12, tip: length + 0.05 };
-  return g;
-}
-
-function hammer() {
-  const g = new Group();
-  const shaft = new Mesh(new CylinderGeometry(0.02, 0.023, 0.72, 10), leather);
-  shaft.position.y = 0.2;
-  const head = new Mesh(new CylinderGeometry(0.115, 0.115, 0.34, 8).rotateX(Math.PI / 2), iron);
-  head.position.y = 0.6;
-  g.add(shaft, head);
-  for (const z of [-0.15, 0.15]) {
-    const band = new Mesh(new CylinderGeometry(0.128, 0.128, 0.045, 8).rotateX(Math.PI / 2), gold);
-    band.position.set(0, 0.6, z);
-    g.add(band);
-  }
-  g.userData = { base: 0.48, tip: 0.72 };
   return g;
 }
 
@@ -307,18 +290,66 @@ function gauntlet() {
   return g;
 }
 
+const shadowed = (group) => { group.traverse((o) => { if (o.isMesh) o.castShadow = true; }); return group; };
+
 export function makeWeapon(type) {
   const g = new Group();
   const tool = {
     p: () => sword({ length: 0.5, width: 0.034, guard: 0.13 }),
-    n: () => sword({ length: 0.72, width: 0.034, guard: 0.12, curve: 0.035 }),
     b: () => sword({ length: 0.68, width: 0.03, guard: 0.17 }),
-    r: hammer,
     q: () => sword({ length: 0.72, width: 0.024, guard: 0.15 }),
     k: () => sword({ length: 0.95, width: 0.052, guard: 0.26 }),
   }[type]();
   g.add(tool, gauntlet());
   g.userData = tool.userData;
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return g;
+  return shadowed(g);
+}
+
+/**
+ * Antérieur du cavalier, articulé à l'épaule et au genou, dans la matière de la pièce.
+ * bend(épaule, genou) : 0 = jambe tendue vers le bas, négatif = vers l'avant.
+ */
+export function makeLeg([body, trim]) {
+  const shoulder = new Group();
+  const add = (parent, geometry, material, y, z = 0) => {
+    const m = new Mesh(geometry, material);
+    m.position.set(0, y, z);
+    parent.add(m);
+    return m;
+  };
+  add(shoulder, new SphereGeometry(0.075, 18, 12), body, 0);
+  add(shoulder, new CylinderGeometry(0.07, 0.046, 0.26, 16), body, -0.13);
+  const knee = new Group();
+  knee.position.y = -0.26;
+  shoulder.add(knee);
+  add(knee, new SphereGeometry(0.05, 16, 12), body, 0);
+  add(knee, new CylinderGeometry(0.043, 0.034, 0.22, 16), body, -0.11);
+  add(knee, new SphereGeometry(0.041, 14, 10), body, -0.225);
+  add(knee, new CylinderGeometry(0.044, 0.073, 0.095, 18), trim, -0.28, 0.008); // sabot
+  const shoe = add(knee, new TorusGeometry(0.056, 0.014, 8, 22, Math.PI * 1.55), iron, -0.332, 0.008);
+  shoe.rotation.set(Math.PI / 2, 0, Math.PI * 0.725);
+  shoulder.userData.bend = (a, b) => { shoulder.rotation.x = a; knee.rotation.x = b; };
+  return shadowed(shoulder);
+}
+
+/** Canon que la tour sort de sa muraille ; il pointe vers +z. */
+export function makeCannon() {
+  const g = new Group();
+  const profile = [[0, -0.16], [0.075, -0.15], [0.115, -0.1], [0.118, 0], [0.1, 0.12], [0.088, 0.3], [0.112, 0.33], [0.112, 0.38], [0.074, 0.385], [0.07, 0.24], [0, 0.24]];
+  const barrel = new Mesh(new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), 28).rotateX(Math.PI / 2), iron);
+  g.add(barrel);
+  for (const [z, r] of [[-0.02, 0.12], [0.13, 0.101]]) {
+    const band = new Mesh(new TorusGeometry(r, 0.012, 8, 28), gold);
+    band.position.z = z;
+    g.add(band);
+  }
+  g.userData = { muzzle: 0.4 };
+  return shadowed(g);
+}
+
+export const CANNONBALL = 0.075;
+export function makeCannonball() {
+  const m = new Mesh(new SphereGeometry(CANNONBALL, 22, 16), iron);
+  m.castShadow = true;
+  return m;
 }

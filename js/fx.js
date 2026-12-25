@@ -1,7 +1,7 @@
 // Éclats, étincelles et traînée de lame.
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshBasicMaterial,
-  Points, PointsMaterial, Quaternion, Vector3,
+  Points, PointsMaterial, Quaternion, Sprite, SpriteMaterial, Vector3,
 } from '../vendor/three.js';
 
 const BOARD = 4.6;
@@ -14,6 +14,7 @@ export class Effects {
     this.scene = scene;
     this.shards = [];
     this.sparks = [];
+    this.puffs = [];
 
     const dot = document.createElement('canvas');
     dot.width = dot.height = 32;
@@ -25,11 +26,14 @@ export class Effects {
     c.fillStyle = grad;
     c.fillRect(0, 0, 32, 32);
 
+    const soft = new CanvasTexture(dot);
+    this.smokeTexture = soft;
+
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(MAX * 3), 3));
     g.setAttribute('color', new BufferAttribute(new Float32Array(MAX * 3), 3));
     this.points = new Points(g, new PointsMaterial({
-      size: 0.085, map: new CanvasTexture(dot), vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      size: 0.085, map: soft, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending,
     }));
     this.points.frustumCulled = false;
     this.points.visible = false;
@@ -50,7 +54,7 @@ export class Effects {
     scene.add(this.points, this.trail);
   }
 
-  get active() { return this.shards.length > 0 || this.sparks.length > 0 || this.samples.length > 0; }
+  get active() { return this.shards.length > 0 || this.sparks.length > 0 || this.puffs.length > 0 || this.samples.length > 0; }
 
   /** Suit la lame tant que weapon est défini ; la traînée s'efface ensuite d'elle-même. */
   follow(weapon) { this.weapon = weapon; }
@@ -61,6 +65,19 @@ export class Effects {
         .multiplyScalar(force * (0.3 + Math.random())).addScaledVector(dir, force * 0.4);
       const life = 0.25 + Math.random() * 0.5;
       this.sparks.push({ p: origin.clone(), v, life, max: life, color: new Color(color) });
+    }
+  }
+
+  smoke(origin, dir, count = 14, force = 1.6) {
+    for (let i = 0; i < count; i++) {
+      const sprite = new Sprite(new SpriteMaterial({ map: this.smokeTexture, color: 0xcfd2cc, transparent: true, opacity: 0, depthWrite: false }));
+      sprite.position.copy(origin);
+      sprite.material.rotation = Math.random() * 6;
+      const v = dir.clone().multiplyScalar(force * Math.random())
+        .add(new Vector3(Math.random() - 0.5, Math.random() * 0.7, Math.random() - 0.5).multiplyScalar(0.7));
+      const life = 0.6 + Math.random() * 0.8;
+      this.scene.add(sprite);
+      this.puffs.push({ sprite, v, life, max: life, size: 0.35 + Math.random() * 0.4 });
     }
   }
 
@@ -76,8 +93,10 @@ export class Effects {
 
   clear() {
     for (const s of this.shards) { this.scene.remove(s.mesh); s.mesh.geometry.dispose(); }
+    for (const p of this.puffs) this.#removePuff(p);
     this.shards = [];
     this.sparks = [];
+    this.puffs = [];
     this.samples = [];
     this.weapon = null;
     this.points.visible = this.trail.visible = false;
@@ -86,6 +105,7 @@ export class Effects {
   update(dt) {
     this.#updateShards(dt);
     this.#updateSparks(dt);
+    this.#updateSmoke(dt);
     this.#updateTrail(dt);
   }
 
@@ -134,6 +154,25 @@ export class Effects {
     this.points.geometry.setDrawRange(0, this.sparks.length);
     this.points.visible = this.sparks.length > 0;
     pos.needsUpdate = col.needsUpdate = true;
+  }
+
+  #removePuff({ sprite }) {
+    this.scene.remove(sprite);
+    sprite.material.dispose();
+  }
+
+  #updateSmoke(dt) {
+    this.puffs = this.puffs.filter((p) => {
+      p.life -= dt;
+      if (p.life <= 0) { this.#removePuff(p); return false; }
+      const age = 1 - p.life / p.max;
+      p.v.multiplyScalar(1 - Math.min(1, 2.6 * dt));
+      p.v.y += 0.35 * dt;
+      p.sprite.position.addScaledVector(p.v, dt);
+      p.sprite.scale.setScalar(p.size * (0.35 + 1.3 * Math.sqrt(age)));
+      p.sprite.material.opacity = 0.5 * Math.min(1, age * 12) * (1 - age);
+      return true;
+    });
   }
 
   #updateTrail(dt) {

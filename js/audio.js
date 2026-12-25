@@ -80,6 +80,26 @@ export class Sound {
     this.noise({ dur: 0.09, gain: 0.6, type: 'highpass', from: 2200 });
   }
 
+  /** Choc sourd, sans métal : sabot ou boulet. */
+  thud() {
+    if (!this.ready) return;
+    this.tone(120, { dur: 0.32, gain: 0.8, to: 36 });
+    this.tone(420, { dur: 0.06, gain: 0.25, type: 'triangle', to: 160 });
+    this.noise({ dur: 0.12, gain: 0.6, type: 'lowpass', from: 1800, to: 300 });
+  }
+
+  fuse(dur) {
+    if (!this.ready) return;
+    this.noise({ dur, gain: 0.14, type: 'highpass', from: 3500, to: 6500, attack: 0.04 });
+  }
+
+  cannon() {
+    if (!this.ready) return;
+    this.tone(105, { dur: 0.75, gain: 1, to: 26 });
+    this.noise({ dur: 0.7, gain: 1, type: 'lowpass', from: 3200, to: 90 });
+    this.noise({ at: 0.06, dur: 1.3, gain: 0.25, type: 'lowpass', from: 500, to: 60 });
+  }
+
   shatter() {
     if (!this.ready) return;
     this.noise({ dur: 0.35, gain: 0.5, type: 'lowpass', from: 2600, to: 300 });

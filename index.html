@@ -132,6 +132,18 @@
   </dialog>
 
   <noscript>Ce jeu a besoin de JavaScript.</noscript>
+  <script>
+    // Juste après une mise à jour, le navigateur peut mélanger anciens et nouveaux fichiers en cache :
+    // si le jeu ne démarre pas, on les recharge tous, une seule fois.
+    addEventListener('error', async () => {
+      if (window.started || sessionStorage.getItem('echecs-voix:refreshed')) return;
+      sessionStorage.setItem('echecs-voix:refreshed', '1');
+      const names = ['main', 'audio', 'clock', 'fight', 'fx', 'match', 'net', 'parser', 'pieces', 'shatter', 'stage', 'store', 'voice'];
+      const files = [...names.map((n) => `js/${n}.js`), 'vendor/three.js', 'vendor/chess.js', 'css/style.css'];
+      await Promise.allSettled(files.map((f) => fetch(f, { cache: 'reload' })));
+      location.reload();
+    }, true);
+  </script>
   <script src="vendor/peerjs.min.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>

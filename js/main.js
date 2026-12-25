@@ -609,6 +609,8 @@ function route() {
 }
 
 async function boot() {
+  window.started = true;
+  sessionStorage.removeItem('echecs-voix:refreshed');
   await Promise.race([document.fonts.load('700 50px "Alegreya Sans"'), new Promise((r) => { setTimeout(r, 1500); })]);
   try {
     stage = new Stage($('scene'), sound);

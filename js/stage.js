@@ -2,7 +2,7 @@
 import {
   ACESFilmicToneMapping, CanvasTexture, CircleGeometry, Color, DirectionalLight, Group, HemisphereLight, BoxGeometry,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, OrbitControls, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry,
-  PMREMGenerator, PointLight, Raycaster, RingGeometry, RoomEnvironment, Scene, Spherical, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  PMREMGenerator, PointLight, Ray, Raycaster, RingGeometry, RoomEnvironment, Scene, Spherical, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from '../vendor/three.js';
 import { Clock, ease } from './clock.js';
 import { Effects } from './fx.js';
@@ -530,9 +530,12 @@ export class Stage {
     this.dirty = true;
   }
 
-  /** Plan rapproché sur le duel ; release() ramène la vue précédente. */
-  combatCamera(target, dir, height) {
-    if (!this.cinematic || this.controls.autoRotate) return { position: this.camera.position.clone(), release() {} };
+  /**
+   * Plan rapproché sur le duel ; release() ramène la vue précédente.
+   * actors : les deux pièces du duel ; end : dernière cible cadrée si la caméra doit suivre l'action.
+   */
+  combatCamera(target, dir, height, actors, end = target) {
+    if (!this.cinematic || this.controls.autoRotate) return { position: this.camera.position.clone(), pan() {}, release() {} };
     const cam = this.camera;
     this.saved = { position: cam.position.clone(), target: this.controls.target.clone() };
     this.inCombat = true;
@@ -540,10 +543,32 @@ export class Stage {
     const focus = target.clone().addScaledVector(dir, -0.4).setY(height * 0.4);
     const lateral = new Vector3(-dir.z, 0, dir.x);
     if (lateral.dot(this.saved.position) < 0) lateral.negate();
+    const toward = (l) => l.clone().addScaledVector(dir, -0.25).setY(0.78).normalize();
+    // Pièces qui masqueraient l'action, vues depuis ce côté.
+    const crowd = (l) => {
+      const views = [focus, focus.clone().add(end).sub(target)].map((f) => new Ray(f, toward(l)));
+      return [...this.pieces.values()].filter((p) => !actors.includes(p) && views.some((ray) => {
+        const middle = p.mesh.position.clone().setY(HEIGHT[p.type] * 0.6);
+        return ray.distanceSqToPoint(middle) < 0.62 ** 2 && middle.distanceToSquared(ray.origin) > 0.1;
+      }));
+    };
+    const opposite = lateral.clone().negate();
+    if (crowd(opposite).length < crowd(lateral).length) lateral.copy(opposite);
+    // Celles qui gênent encore se font toutes petites le temps du combat.
+    const ducking = crowd(lateral);
+    const duck = (from, to, time) => this.clock.tween(time, (k) => { for (const p of ducking) p.mesh.scale.setScalar(from + (to - from) * k); });
+    if (ducking.length) duck(1, 0.32, 0.4);
     const reach = 5.2 / Math.min(1, cam.aspect * 1.12);
-    const to = focus.clone().add(lateral.addScaledVector(dir, -0.25).setY(0.78).normalize().multiplyScalar(reach));
+    const to = focus.clone().addScaledVector(toward(lateral), reach);
     this.#fly(to, focus, 0.75);
-    return { position: to, release: () => this.#endCombat(false) };
+    return {
+      position: to,
+      pan: (offset, duration) => this.#fly(cam.position.clone().add(offset), this.controls.target.clone().add(offset), duration),
+      release: () => {
+        if (ducking.length) duck(0.32, 1, 0.45);
+        this.#endCombat(false);
+      },
+    };
   }
 
   #fly(position, target, duration) {
