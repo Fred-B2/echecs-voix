@@ -195,6 +195,9 @@ export class Stage {
     });
     this.controls.addEventListener('change', () => { this.dirty = true; });
 
+    // Toutes les pièces affichées, même celles qui sont entre deux cases et donc absentes de this.pieces.
+    this.pieceLayer = new Group();
+    scene.add(this.pieceLayer);
     this.fx = new Effects(scene);
     this.#buildBoard();
     this.#buildMaterials();
@@ -316,7 +319,7 @@ export class Stage {
     mesh.position.copy(squarePosition(sq));
     mesh.rotation.order = 'YXZ';
     mesh.rotation.y = baseYaw(type, color);
-    this.scene.add(mesh);
+    this.pieceLayer.add(mesh);
     const piece = { mesh, type, color, materials };
     this.pieces.set(sq, piece);
     this.dirty = true;
@@ -324,7 +327,7 @@ export class Stage {
   }
 
   removePiece(piece) {
-    this.scene.remove(piece.mesh);
+    this.pieceLayer.remove(piece.mesh);
     for (const [sq, p] of this.pieces) if (p === piece) this.pieces.delete(sq);
     this.dirty = true;
   }
@@ -334,7 +337,7 @@ export class Stage {
     this.clock.clear();
     this.fx.clear();
     if (this.inCombat) this.#endCombat(true);
-    for (const p of this.pieces.values()) this.scene.remove(p.mesh);
+    this.pieceLayer.clear();
     this.pieces.clear();
     this.controls.enabled = true;
     for (const row of board) for (const cell of row) if (cell) this.addPiece(cell.type, cell.color, cell.square);
