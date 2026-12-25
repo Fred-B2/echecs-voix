@@ -467,6 +467,7 @@ export function makeCrossbow() {
   front.position.set(0, -0.045, 0.1);
   front.rotation.z = 0.5;
   g.add(rear, front);
+  g.userData.hands = { rear, front };
   return shadowed(g);
 }
 

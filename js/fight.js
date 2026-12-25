@@ -483,10 +483,33 @@ async function stockAttack(duel) {
   bow.rotation.x = Math.PI / 2;
   bow.position.y = 0.12;
   rig.add(bow);
-  rig.userData = { base: 0.1, tip: 0.6 };
+  rig.userData = { base: 0.2, tip: 0.6 };
+
+  // Les mains quittent la prise de tir (détente et fût) pour empoigner l'avant de l'arbalète, comme un manche.
+  // height : place sur l'axe de la crosse ; hold : 0 = prise de tir, 1 = poing fermé, l'avant-bras vers le fou.
+  rig.updateMatrixWorld(true);
+  const fists = ['rear', 'front'].map((name) => {
+    const mesh = bow.userData.hands[name];
+    rig.attach(mesh);
+    return { mesh, aim: mesh.position.clone(), turn: mesh.quaternion.clone(), height: mesh.position.y, hold: 0 };
+  });
+  const [rear, front] = fists;
+  const chest = new Vector3();
+  const clench = new Object3D();
+  clench.rotation.order = 'YXZ';
+  const grip = () => {
+    chest.set(0, 0.62, 0).sub(rig.position).applyQuaternion(rig.quaternion.clone().invert());
+    for (const { mesh, aim, turn, height, hold } of fists) {
+      const rise = Math.atan2(chest.y - height, Math.hypot(chest.x, chest.z));
+      clench.rotation.set(Math.max(-0.6, Math.min(0.6, rise)), Math.atan2(-chest.x, -chest.z), 0);
+      mesh.quaternion.slerpQuaternions(turn, clench.quaternion, hold);
+      mesh.position.set(lerp(aim.x, 0, hold), height, lerp(aim.z, 0, hold));
+      mesh.scale.setScalar(lerp(1.2, 1.35, hold));
+    }
+  };
   rig.scale.setScalar(0.001);
   a.add(rig);
-  const pose = ([y, z, pitch, yaw]) => { rig.position.set(hand * 0.28, y, z); rig.rotation.set(pitch, hand * yaw, 0); };
+  const pose = ([y, z, pitch, yaw]) => { rig.position.set(hand * 0.28, y, z); rig.rotation.set(pitch, hand * yaw, 0); grip(); };
   const move = (from, to) => (k) => pose(from.map((x, i) => lerp(x, to[i], k)));
   const robe = [0.45, 0.05, -1.0, 0];
   const aiming = [0.78, 0.12, -Math.PI / 2, -0.25];
@@ -502,7 +525,7 @@ async function stockAttack(duel) {
   await clock.tween(0.3, (k) => { a.rotation.z = hand * 0.13 * Math.sin(k * Math.PI); }, ease.linear);
   a.rotation.z = 0;
 
-  // Il retourne l'arbalète ; le carreau tombe.
+  // La main arrière relève la crosse, l'autre sert de pivot ; le carreau tombe.
   stage.scene.updateMatrixWorld();
   fx.held.attach(bolt);
   const dropped = fx.addShard(bolt, 0.12);
@@ -511,8 +534,19 @@ async function stockAttack(duel) {
   dropped.free = true;
   bow.userData.draw(0);
   sound.cock();
+  const upright = [0.74, 0.16, -0.1, 0];
+  const [rearAim, frontAim] = [rear.height, front.height];
+  await clock.tween(0.36, (k) => {
+    rear.hold = front.hold = k;
+    front.height = lerp(frontAim, -0.03, k);
+    move(aiming, upright)(k);
+  });
+
+  // Elle glisse ensuite le long du fût jusqu'à l'autre : il tient l'arbalète à deux mains par l'avant.
+  await clock.tween(0.24, (k) => { rear.height = lerp(rearAim, 0.12, k); pose(upright); });
+  sound.thud();
   const wide = [0.74, 0.12, 0.7, 1.15];
-  await clock.tween(0.36, (k) => { move(aiming, wide)(k); a.rotation.y = duel.facing + hand * 0.35 * k; });
+  await clock.tween(0.3, (k) => { move(upright, wide)(k); a.rotation.y = duel.facing + hand * 0.35 * k; });
 
   /** Un coup : la crosse part de from, touche en hit et finit en to ; la cible bascule du côté opposé. */
   const lean = v.rotation.x;
